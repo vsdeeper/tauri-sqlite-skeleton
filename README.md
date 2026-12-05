@@ -5,7 +5,7 @@ Tauri v2 + React 19 + 嵌入式 SQLite 的桌面应用骨架。保留「分层 +
 ## 技术栈
 
 - **桌面框架**：Tauri v2
-- **前端**：React 19 + TypeScript + Vite 7 + Ant Design 6 + TanStack Query 5
+- **前端**：React 19 + TypeScript + Vite 8 + Ant Design 6 + TanStack Query 5
 - **后端**：Rust 2021，sqlx（运行时查询，非编译期宏）、reqwest（rustls）、tauri-plugin-store、ts-rs
 - **数据库**：嵌入式 SQLite（sqlx bundled 静态链接，WAL 模式），默认在应用数据目录，无需外部数据库
 - **工程质量**：ESLint + Prettier + husky + lint-staged + commitlint + GitHub Actions

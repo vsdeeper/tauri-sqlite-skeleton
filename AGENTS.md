@@ -9,7 +9,7 @@ tauri-sqlite-skeleton：Tauri v2 桌面应用骨架，Rust 负责后端能力（
 ## 技术栈
 
 - **桌面框架**：Tauri v2
-- **前端**：React 19 + TypeScript + Vite 7 + Ant Design 6 + TanStack Query 5
+- **前端**：React 19 + TypeScript + Vite 8 + Ant Design 6 + TanStack Query 5
 - **后端**：Rust 2021，sqlx（运行时查询）、reqwest（rustls）、tauri-plugin-store、ts-rs
 - **数据库**：嵌入式 SQLite（WAL），默认在应用数据目录，无外部服务
 - **工程质量**：ESLint + Prettier + husky + lint-staged + commitlint，GitHub Actions CI
