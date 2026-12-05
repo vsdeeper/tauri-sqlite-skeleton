@@ -8,7 +8,7 @@ Tauri v2 + React 19 + 嵌入式 SQLite 的桌面应用骨架。保留「分层 +
 - **前端**：React 19 + TypeScript + Vite 8 + Ant Design 6 + TanStack Query 5
 - **后端**：Rust 2021，sqlx（运行时查询，非编译期宏）、reqwest（rustls）、tauri-plugin-store、ts-rs
 - **数据库**：嵌入式 SQLite（sqlx bundled 静态链接，WAL 模式），默认在应用数据目录，无需外部数据库
-- **工程质量**：ESLint + Prettier + husky + lint-staged + commitlint + GitHub Actions
+- **工程质量**：Oxlint + Prettier + husky + lint-staged + commitlint + GitHub Actions
 
 ## 快速开始
 
@@ -61,7 +61,7 @@ src-tauri/src/            Rust 后端源码
 pnpm dev                 # Tauri 开发模式
 pnpm build:web           # 前端生产构建
 pnpm typecheck           # TS 类型检查
-pnpm lint                # ESLint
+pnpm lint                # Oxlint
 pnpm format:check        # Prettier 检查
 pnpm test                # 前端测试
 pnpm test:coverage       # 覆盖率（门槛：语句/行 60、分支 50、函数 60）

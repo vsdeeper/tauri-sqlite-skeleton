@@ -21,7 +21,7 @@
 └───────────────────────────────────────────────────────────────────────┘
 ```
 
-## 二、依赖规则（ESLint 与 Cargo 编译期共同保证）
+## 二、依赖规则（Oxlint 与 Cargo 编译期共同保证）
 
 **后端**
 
@@ -33,7 +33,7 @@
 
 - 组件不裸调 `invoke`，一律经 `src/lib/api` 的类型化函数。
 - 禁止跨 `features` 引用对方的私有实现；共享的东西上提到 `components` 或 `lib`。
-- `lib`、`components` 属于横切内核，不得反向依赖 `features`（`import/no-restricted-paths` 强制）。
+- `lib`、`components` 属于横切内核，不得反向依赖 `features`（设计约定，当前无工具自动强制）。
 - 禁止循环依赖（`import/no-cycle` 强制）。
 
 ## 三、一次请求的完整路径

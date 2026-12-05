@@ -12,7 +12,7 @@ tauri-sqlite-skeleton：Tauri v2 桌面应用骨架，Rust 负责后端能力（
 - **前端**：React 19 + TypeScript + Vite 8 + Ant Design 6 + TanStack Query 5
 - **后端**：Rust 2021，sqlx（运行时查询）、reqwest（rustls）、tauri-plugin-store、ts-rs
 - **数据库**：嵌入式 SQLite（WAL），默认在应用数据目录，无外部服务
-- **工程质量**：ESLint + Prettier + husky + lint-staged + commitlint，GitHub Actions CI
+- **工程质量**：Oxlint + Prettier + husky + lint-staged + commitlint，GitHub Actions CI
 
 ## 工作方式
 
@@ -45,7 +45,7 @@ src-tauri/src/            Rust 后端源码
 - 后端单向依赖：`commands → services → db`，命令层不得直接写 SQL 或跨层调用。
 - 前端组件不得裸调 `invoke`，一律经 `src/lib/api` 的类型化封装。
 - 路径别名：`@` 指向 `src`（tsconfig、vite、vitest 三处同步）。
-- 禁止循环依赖，由 ESLint `import/no-cycle` 强制。
+- 禁止循环依赖，由 Oxlint `import/no-cycle` 强制。
 - DB 实体不直接跨 IPC 返回，必须经 `dto` 层映射。
 - 禁止跨功能 import 对方私有实现；横切内核（lib、components）不依赖具体功能。
 
@@ -83,7 +83,7 @@ src-tauri/src/            Rust 后端源码
 pnpm dev                 # Tauri 开发模式
 pnpm build:web           # 前端生产构建
 pnpm typecheck           # TS 类型检查
-pnpm lint                # ESLint
+pnpm lint                # Oxlint
 pnpm format:check        # Prettier 检查
 pnpm test                # 前端测试
 pnpm test:coverage       # 覆盖率（门槛：语句/行 60、分支 50、函数 60）
@@ -103,7 +103,7 @@ cargo test               # 同时生成 ts-rs 绑定到 src/lib/api/bindings
 ## 共享类型
 
 - Rust DTO 用 `ts-rs` 生成 TS 类型，`cargo test` 时写入 `src/lib/api/bindings/`。
-- 生成目录已被 Prettier/ESLint 忽略；CI 会校验绑定无漂移，改 DTO 后必须重新生成并提交。
+- 生成目录已被 Prettier/Oxlint 忽略；CI 会校验绑定无漂移，改 DTO 后必须重新生成并提交。
 
 ## 提交约定
 
