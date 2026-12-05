@@ -1,0 +1,47 @@
+[package]
+name = "tauri-sqlite-skeleton"
+version = "0.1.0"
+description = "Tauri + SQLite 桌面应用骨架"
+authors = ["fanyu"]
+edition = "2021"
+rust-version = "1.77.2"
+default-run = "tauri-sqlite-skeleton"
+
+# Tauri 实际运行的是 lib，bin 只做入口转发
+[lib]
+name = "tauri_sqlite_skeleton_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "tauri-sqlite-skeleton"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-store = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "fs"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+# 运行时查询（不用编译期宏）、bundled 静态链接 SQLite，免装数据库
+sqlx = { version = "0.9", default-features = false, features = [
+  "runtime-tokio",
+  "sqlite",
+  "uuid",
+  "chrono",
+  "migrate",
+  "macros",
+] }
+uuid = { version = "1", features = ["v4", "serde"] }
+chrono = { version = "0.4", features = ["serde"] }
+thiserror = "2"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+ts-rs = { version = "10.1.0", features = ["chrono-impl"] }
+
+[features]
+# 生产构建使用，DO NOT REMOVE
+custom-protocol = ["tauri/custom-protocol"]
