@@ -6,3 +6,5 @@ src-tauri/gen
 src/lib/api/bindings
 pnpm-lock.yaml
 *.tsbuildinfo
+.cursor/rules
+.claude/rules

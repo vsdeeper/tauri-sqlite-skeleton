@@ -63,6 +63,19 @@ src-tauri/src/            Rust 后端源码
 - 业务函数补基本说明注释（职责、入参/返回要点）。
 - 防回归注释只写在真实修错的行上，新增代码不写「勿再踩」类表述。
 
+## 细则规则
+
+- 按路径生效的 antd 前端细则写在 `agent-rules/`，源文件带 frontmatter（`description`、`alwaysApply`、`paths`）。
+- 改完运行 `pnpm rules:render`，生成 `.cursor/rules/` 与 `.claude/rules/`；两套产物为生成文件，禁止手改。
+- `pnpm rules:check` 校验产物无漂移，`pnpm test` 中包含同样校验。
+- 当前规则：
+  - `antd-app-hooks.md`：Popconfirm 二次确认、`App.useApp()`、禁止静态 message/modal
+  - `antd-form.md`：antd Form 与占位、多行输入、数字输入、字段说明、标签行操作
+  - `antd-modal.md`：`mask.closable`、框内滚动
+  - `antd-select.md`：Select `allowClear`
+  - `antd-table.md`：middle 尺寸、link 行操作
+  - `modal-actions.md`：弹窗按钮纯文字
+
 ## 常用命令
 
 ```bash
@@ -74,6 +87,8 @@ pnpm lint                # ESLint
 pnpm format:check        # Prettier 检查
 pnpm test                # 前端测试
 pnpm test:coverage       # 覆盖率（门槛：语句/行 60、分支 50、函数 60）
+pnpm rules:render        # 从 agent-rules 生成 .cursor/.claude 规则
+pnpm rules:check         # 校验生成产物无漂移
 
 # 数据库：嵌入式 SQLite，无需启动服务
 # 覆盖库位置：DATABASE_URL=<文件路径|sqlite::memory:>
