@@ -1,10 +1,7 @@
 use std::path::{Path, PathBuf};
 
-use crate::config::LocalConfig;
 use crate::error::{AppError, AppResult};
 
-/// 数据目录固定名
-pub const DATA_DIR_NAME: &str = "data";
 /// 主库文件名
 pub const DB_FILE_NAME: &str = "app.db";
 /// 本机配置文件名
@@ -36,12 +33,9 @@ pub struct ResolvedPaths {
 
 /// 解析数据目录，优先级：
 /// 1. `DATABASE_URL`：直接指定库文件（含 `sqlite::memory:`）
-/// 2. `local-config.json` 的 `dataDir`（相对路径相对基础目录解析）
-/// 3. 默认 `<base_dir>/data`
+/// 2. 默认直接用基础目录，库文件与配置文件均放在 identifier 根目录
 pub fn resolve_paths(base_dir: &Path) -> AppResult<ResolvedPaths> {
-    let default_data_dir = base_dir.join(DATA_DIR_NAME);
-    let config_path = default_data_dir.join(CONFIG_FILE_NAME);
-    let local_config = LocalConfig::load(&config_path);
+    let config_path = base_dir.join(CONFIG_FILE_NAME);
 
     if let Ok(url) = std::env::var("DATABASE_URL") {
         let target = parse_database_url(url.trim())?;
@@ -49,8 +43,8 @@ pub fn resolve_paths(base_dir: &Path) -> AppResult<ResolvedPaths> {
             DbTarget::File(path) => path
                 .parent()
                 .map(Path::to_path_buf)
-                .unwrap_or_else(|| default_data_dir.clone()),
-            DbTarget::Memory => default_data_dir.clone(),
+                .unwrap_or_else(|| base_dir.to_path_buf()),
+            DbTarget::Memory => base_dir.to_path_buf(),
         };
         return Ok(ResolvedPaths {
             data_dir,
@@ -59,22 +53,10 @@ pub fn resolve_paths(base_dir: &Path) -> AppResult<ResolvedPaths> {
         });
     }
 
-    let data_dir = match local_config.data_dir_nonempty() {
-        Some(dir) => {
-            let candidate = PathBuf::from(dir);
-            if candidate.is_absolute() {
-                candidate
-            } else {
-                base_dir.join(candidate)
-            }
-        }
-        None => default_data_dir,
-    };
-
     Ok(ResolvedPaths {
-        target: DbTarget::File(data_dir.join(DB_FILE_NAME)),
+        target: DbTarget::File(base_dir.join(DB_FILE_NAME)),
         config_path,
-        data_dir,
+        data_dir: base_dir.to_path_buf(),
     })
 }
 

@@ -6,6 +6,7 @@ pub mod error;
 pub mod http;
 pub mod services;
 pub mod state;
+pub mod sync;
 
 use commands::health::{db_status, health_check};
 use commands::items::{create_item, delete_item, list_items};

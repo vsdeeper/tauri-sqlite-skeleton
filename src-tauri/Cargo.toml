@@ -2,7 +2,6 @@
 name = "tauri-sqlite-skeleton"
 version = "0.1.0"
 description = "Tauri + SQLite 桌面应用骨架"
-authors = ["fanyu"]
 edition = "2021"
 rust-version = "1.77.2"
 default-run = "tauri-sqlite-skeleton"
@@ -15,6 +14,11 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 [[bin]]
 name = "tauri-sqlite-skeleton"
 path = "src/main.rs"
+
+# 数据同步独立 CLI：cargo run --bin data-sync -- <push|pull|checkpoint>
+[[bin]]
+name = "data-sync"
+path = "src/bin/sync.rs"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -37,6 +41,8 @@ sqlx = { version = "0.9", default-features = false, features = [
 ] }
 uuid = { version = "1", features = ["v4", "serde"] }
 chrono = { version = "0.4", features = ["serde"] }
+# 同步 CLI 跨平台解析应用数据目录，轻量无原生依赖
+dirs = "5"
 thiserror = "2"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }

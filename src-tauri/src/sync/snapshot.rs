@@ -1,0 +1,134 @@
+use chrono::Local;
+
+/// 云盘上每类库保留的快照份数
+pub const SNAPSHOT_KEEP: usize = 3;
+
+const PREFIX: &str = "app-";
+const SUFFIX: &str = ".db";
+
+/// 生成快照文件名；with_seconds 为真时带秒，用于避开同一分钟已存在的文件
+pub fn snapshot_file_name(with_seconds: bool) -> String {
+    let now = Local::now();
+    let body = if with_seconds {
+        now.format("%Y%m%d-%H%M%S").to_string()
+    } else {
+        now.format("%Y%m%d-%H%M").to_string()
+    };
+    format!("{PREFIX}{body}{SUFFIX}")
+}
+
+/// 快照排序键；非快照文件返回 None。固定宽度补零后，字典序即时间序
+pub fn snapshot_sort_key(name: &str) -> Option<String> {
+    let rest = name.strip_prefix(PREFIX)?.strip_suffix(SUFFIX)?;
+    let parts: Vec<&str> = rest.split('-').collect();
+    if parts.len() < 2 || parts.len() > 3 || parts[0].len() != 8 {
+        return None;
+    }
+    if !parts[0].chars().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    let day = parts[0];
+    let time = parts[1];
+    let (hm, ss) = match time.len() {
+        4 => (time, "00"),
+        6 => (&time[..4], &time[4..]),
+        _ => return None,
+    };
+    if !hm.chars().all(|c| c.is_ascii_digit()) || !ss.chars().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    let serial = match parts.get(2) {
+        Some(raw) => {
+            if !raw.chars().all(|c| c.is_ascii_digit()) {
+                return None;
+            }
+            raw.parse::<u32>().ok()?
+        }
+        None => 0,
+    };
+    Some(format!("{day}{hm}{ss}{serial:04}"))
+}
+
+/// 选最新快照名；没有快照时返回 None
+pub fn pick_latest(names: &[String]) -> Option<String> {
+    let mut best: Option<(String, String)> = None;
+    for name in names {
+        if let Some(key) = snapshot_sort_key(name) {
+            if best.as_ref().map_or(true, |(_, bk)| key > *bk) {
+                best = Some((name.clone(), key));
+            }
+        }
+    }
+    best.map(|(name, _)| name)
+}
+
+/// 按时间倒序，返回超出保留份数的旧快照名
+pub fn prunable(names: &[String], keep: usize) -> Vec<String> {
+    let mut keyed: Vec<(String, String)> = names
+        .iter()
+        .filter_map(|name| snapshot_sort_key(name).map(|key| (name.clone(), key)))
+        .collect();
+    keyed.sort_by(|a, b| b.1.cmp(&a.1));
+    keyed
+        .iter()
+        .skip(keep)
+        .map(|(name, _)| name.clone())
+        .collect()
+}
+
+/// 分配一个在目标目录不存在的快照名；依次尝试分钟、秒、序号
+pub fn allocate_name(exists: impl Fn(&str) -> bool) -> String {
+    let minute = snapshot_file_name(false);
+    if !exists(&minute) {
+        return minute;
+    }
+    let second = snapshot_file_name(true);
+    if !exists(&second) && snapshot_sort_key(&second) > snapshot_sort_key(&minute) {
+        return second;
+    }
+    let base = second.strip_suffix(SUFFIX).unwrap_or(&second);
+    for serial in 2..100 {
+        let candidate = format!("{base}-{serial}{SUFFIX}");
+        if !exists(&candidate) {
+            return candidate;
+        }
+    }
+    panic!("同一秒内快照文件名已用尽");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sorts_minute_before_second_and_serial() {
+        let minute = "app-20261205-1930.db";
+        let second = "app-20261205-193045.db";
+        let serial = "app-20261205-193045-2.db";
+        assert!(snapshot_sort_key(minute) < snapshot_sort_key(second));
+        assert!(snapshot_sort_key(second) < snapshot_sort_key(serial));
+    }
+
+    #[test]
+    fn ignores_non_snapshot_names() {
+        assert!(snapshot_sort_key("app.db").is_none());
+        assert!(snapshot_sort_key("app(1).db").is_none());
+        assert!(snapshot_sort_key("backup-20261205-1930.db").is_none());
+    }
+
+    #[test]
+    fn picks_latest_and_prunes_old() {
+        let names = vec![
+            "app-20261201-1000.db".to_string(),
+            "app-20261203-1000.db".to_string(),
+            "app-20261205-1000.db".to_string(),
+            "app-20261204-1000.db".to_string(),
+        ];
+        assert_eq!(
+            pick_latest(&names),
+            Some("app-20261205-1000.db".to_string())
+        );
+        let prunable_names = prunable(&names, 3);
+        assert_eq!(prunable_names, vec!["app-20261201-1000.db".to_string()]);
+    }
+}
