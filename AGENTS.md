@@ -54,6 +54,9 @@ src-tauri/src/            Rust 后端源码
 ## 代码组织约定
 
 - 一个公开组件一个目录（PascalCase），测试、样式、子文件就近 colocation；仅单文件且无样式时可平铺。
+- 带样式的组件统一走「三件套」目录：`Xxx/Xxx.tsx`（实现）、`Xxx/Xxx.module.css`（私有样式）、`Xxx/index.ts`（桶导出）。
+- 模块根组件直接放模块根目录、与模块级 `index.ts` 同级，不再额外套一层文件夹；`components/` 下平级子组件各自文件夹化。
+- 样式统一用 CSS Modules（`*.module.css`，Vite 原生支持），组件内 `import styles from './Xxx.module.css'` 引用；`global.css` 只保留全局 reset、`--app-*` 变量与通用骨架类。
 - 主文件不内联子组件、常量或 Hook，分别拆到子目录、`constants.ts`、`hooks/`。
 - `types` 与 `constants` 分离：类型只放 types，运行时值放 constants。
 - Hook 以 `useXxx` 命名，按「就近上提」定落点，不为空目录占位。
@@ -77,6 +80,7 @@ src-tauri/src/            Rust 后端源码
   - `antd-select.md`：Select `allowClear`
   - `antd-table.md`：middle 尺寸、link 行操作
   - `modal-actions.md`：弹窗按钮纯文字
+  - `css-modules.md`：CSS Modules 引用方式、`--app-*` 变量、`:global` 覆盖边界
 
 ## 常用命令
 
