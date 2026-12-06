@@ -19,7 +19,8 @@ export default defineConfig({
     // Tauri 要求固定端口，端口占用时直接失败
     port: 1420,
     strictPort: true,
-    host: host || false,
+    // 固定 IPv4：WebView2 经 localhost 可能走 IPv4，仅监听 IPv6 会导致白屏
+    host: host || '127.0.0.1',
     hmr: host
       ? {
           protocol: 'ws',
