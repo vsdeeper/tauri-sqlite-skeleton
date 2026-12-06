@@ -4,7 +4,7 @@
 
 本骨架的核心是一套「单向依赖 + 边界强制」的分层：前端只经类型化 IPC 拿数据，后端命令层不碰业务和 SQL，跨边界类型只在一处定义。
 
-# 板块一 · 概览
+# 板块一・概览
 
 ## 一、技术栈
 
@@ -24,37 +24,41 @@
 ## 二、整体形状
 
 ```
-┌──────────────────────────── 前端（React） ────────────────────────────┐
-│ features/<业务>/            页面 + hooks，只依赖 lib                   │
-│   ├── XxxPage.tsx           展示与交互                                 │
-│   └── hooks/use-xxx.ts      TanStack Query 取数/写入                   │
-│ components/                 Providers、主题等横切组件，不依赖 features │
-│ lib/                        api（类型化 IPC）/ query / theme / store    │
-└───────────────────────────────┬───────────────────────────────────────┘
-                     invoke（命令名字符串 + 参数对象）
-┌───────────────────────────────┴───────────────────────────────────────┐
-│ commands/    参数接收与转发，不写 SQL、不写校验                         │
-│ services/    业务编排与校验，拿连接池、调仓储、映射 DTO                 │
-│ db/          manager（连接/重连）→ pool → models（实体）→ 仓储函数      │
-│ dto/         跨 IPC 边界类型，ts-rs 生成 TS 类型                        │
-└───────────────────────────────────────────────────────────────────────┘
+前端（React）
+├─ features/<业务>/            页面 + hooks，只依赖 lib
+│  ├─ XxxPage.tsx              展示与交互
+│  └─ hooks/use-xxx.ts         TanStack Query 取数/写入
+├─ components/                 Providers、主题等横切组件，不依赖 features
+└─ lib/                        api（类型化 IPC）/ query / theme / store
+                         │
+                         ▼  invoke（命令名字符串 + 参数对象）
+后端（Rust）
+├─ commands/                   参数接收与转发，不写 SQL、不写校验
+├─ services/                   业务编排与校验，拿连接池、调仓储、映射 DTO
+├─ db/                         manager（连接/重连）→ pool → models（实体）→ 仓储函数
+└─ dto/                        跨 IPC 边界类型，ts-rs 生成 TS 类型
 ```
 
-# 板块二 · 架构约束
+# 板块二・架构约束
 
 ## 三、依赖规则（Oxlint 与 Cargo 编译期共同保证）
 
 **后端**
 
 - `commands → services → db` 单向；命令层不得直接写 SQL、不得跨层调用 db。
+
 - `db` 不依赖 `services` / `commands`；`dto` 只依赖 `db::models`（用于 `From` 映射）。
+
 - DB 实体不直接跨 IPC 返回，必须经 `dto` 映射，避免表结构变化直接漏到前端。
 
 **前端**
 
 - 组件不裸调 `invoke`，一律经 `src/lib/api` 的类型化函数。
+
 - 禁止跨 `features` 引用对方的私有实现；共享的东西上提到 `components` 或 `lib`。
+
 - `lib`、`components` 属于横切内核，不得反向依赖 `features`（设计约定，当前无工具自动强制）。
+
 - 禁止循环依赖（`import/no-cycle` 强制）。
 
 ## 四、设计取舍
@@ -62,11 +66,14 @@
 此处只讲「为什么」，具体实现与参数见对应模块章节。
 
 - **连接可缺失**：数据库是弱依赖，文件被占用或目录未挂载时不应让整个应用不可用；优先保证 UI 起来，连接交给后台自愈恢复。
+
 - **内存库单连接**：内存库的多个连接各自持有独立的库，单连接才能让测试看到同一份数据、结果可复现。
+
 - **主题走外部 store**：把主题放在 React 树之外，首帧即可与系统明暗一致，避免挂载后切换主题导致闪白。
+
 - **DTO 与实体分离**：让表结构演进与前端契约解耦，加字段不会意外改变对外类型；契约漂移交给 CI 拦截。
 
-# 板块三 · 代码结构
+# 板块三・代码结构
 
 ## 五、目录总览
 
@@ -186,29 +193,29 @@ tauri-sqlite-skeleton/
 
 ### 7.2 分层模块
 
-| 层       | 文件                       | 职责                                                                                   |
-| -------- | -------------------------- | -------------------------------------------------------------------------------------- |
-| commands | `commands/mod.rs`          | 模块导出与命令注册汇总                                                                 |
-| commands | `commands/health.rs`       | `health_check`（IPC 通道）、`db_status`（数据库连通状态）                              |
-| commands | `commands/items.rs`        | `list_items` / `create_item` / `delete_item`，仅收参转发                               |
-| services | `services/item_service.rs` | 入参校验（trim、非空、长度上限 200/2000）、调仓储、实体转 DTO                          |
-| db       | `db/mod.rs`                | 导出连接池类型 `DbPool` 与子模块                                                       |
-| db       | `db/manager.rs`            | `DbManager`：有界重试与迁移、`get_pool` / `is_connected`、后台重连                     |
-| db       | `db/pool.rs`               | 连接选项与连接池：WAL、外键、忙等待；文件库 4 连接、内存库 1 连接                      |
-| db       | `db/paths.rs`              | 库位置解析（`DbTarget`：文件 / 内存）、`ResolvedPaths`                                 |
-| db       | `db/models.rs`             | DB 实体 `Item`（`FromRow`）与入参结构 `NewItem`                                        |
-| db       | `db/items.rs`              | 仓储函数：纯 SQL，返回实体；列表倒序、插入 `RETURNING`、删除返回行数                   |
-| dto      | `dto/item.rs`              | `ItemDto`（出参）、`NewItemDto`（入参），`From<Item>` 映射，ts-rs 导出                 |
-| sync     | `sync/mod.rs`              | 同步模块导出：`SyncCommand`（push/pull/checkpoint）与 `run` 入口                       |
-| sync     | `sync/engine.rs`           | push/pull 编排：目录镜像、风险检测、mtime 比对、快照复制与配置合并                     |
-| sync     | `sync/mirror.rs`           | 数据目录递归镜像：复制非受管条目并删除目标多余项，受管文件两侧跳过                     |
-| sync     | `sync/snapshot.rs`         | 快照命名、排序键、最新选择、保留份数清理                                               |
-| sync     | `sync/checkpoint.rs`       | `PRAGMA wal_checkpoint(TRUNCATE)`，把 WAL 合回主库                                     |
-| bin      | `bin/sync.rs`              | 同步 CLI 入口，解析参数并构建 current-thread Tokio 运行时                              |
-| http     | `http/client.rs`           | 共享 reqwest 客户端：15 秒超时、统一 UA；含 `fetch_text` 示例                          |
-| config   | `config/mod.rs`            | `LocalConfig`（仅 `remoteDataDir`），读写 `local-config.json`，缺失/留空回退内置默认值 |
+| 层       | 文件                       | 职责                                                                                     |
+| -------- | -------------------------- | ---------------------------------------------------------------------------------------- |
+| commands | `commands/mod.rs`          | 模块导出与命令注册汇总                                                                   |
+| commands | `commands/health.rs`       | `health_check`（IPC 通道）、`db_status`（数据库连通状态）                                |
+| commands | `commands/items.rs`        | `list_items` / `create_item` / `delete_item`，仅收参转发                                 |
+| services | `services/item_service.rs` | 入参校验（trim、非空、长度上限 200/2000）、调仓储、实体转 DTO                            |
+| db       | `db/mod.rs`                | 导出连接池类型 `DbPool` 与子模块                                                         |
+| db       | `db/manager.rs`            | `DbManager`：有界重试与迁移、`get_pool` / `is_connected`、后台重连                       |
+| db       | `db/pool.rs`               | 连接选项与连接池：WAL、外键、忙等待；文件库 4 连接、内存库 1 连接                        |
+| db       | `db/paths.rs`              | 库位置解析（`DbTarget`：文件 / 内存）、`ResolvedPaths`                                   |
+| db       | `db/models.rs`             | DB 实体 `Item`（`FromRow`）与入参结构 `NewItem`                                          |
+| db       | `db/items.rs`              | 仓储函数：纯 SQL，返回实体；列表倒序、插入 `RETURNING`、删除返回行数                     |
+| dto      | `dto/item.rs`              | `ItemDto`（出参）、`NewItemDto`（入参），`From<Item>` 映射，ts-rs 导出                   |
+| sync     | `sync/mod.rs`              | 同步模块导出：`SyncCommand`（push/pull/checkpoint）与 `run` 入口                         |
+| sync     | `sync/engine.rs`           | push/pull 编排：目录镜像、风险检测、mtime 比对、快照复制与配置合并                       |
+| sync     | `sync/mirror.rs`           | 数据目录递归镜像：复制非受管条目并删除目标多余项，受管文件两侧跳过                       |
+| sync     | `sync/snapshot.rs`         | 快照命名、排序键、最新选择、保留份数清理                                                 |
+| sync     | `sync/checkpoint.rs`       | `PRAGMA wal_checkpoint(TRUNCATE)`，把 WAL 合回主库                                       |
+| bin      | `bin/sync.rs`              | 同步 CLI 入口，解析参数并构建 current-thread Tokio 运行时                                |
+| http     | `http/client.rs`           | 共享 reqwest 客户端：15 秒超时、统一 UA；含 `fetch_text` 示例                            |
+| config   | `config/mod.rs`            | `LocalConfig`（仅 `remoteDataDir`），读写 `local-config.json`，缺失 / 留空回退内置默认值 |
 
-# 板块四 · 运行时数据流
+# 板块四・运行时数据流
 
 ## 八、一次请求的完整路径
 
@@ -243,6 +250,7 @@ tauri-sqlite-skeleton/
 ### 10.1 库位置解析优先级
 
 1. 环境变量 `DATABASE_URL`：文件路径，或 `sqlite::memory:` / `:memory:`（内存库）；
+
 2. 默认：`<应用数据目录>/app.db`，库文件与配置文件均直接放在 identifier 根目录。
 
 无需启动外部数据库服务；文件库自动创建、WAL 模式。
@@ -250,7 +258,9 @@ tauri-sqlite-skeleton/
 ### 10.2 迁移规则
 
 - 迁移文件位于 `src-tauri/migrations/`，命名 `000X_xxx.sql`，由 `DbManager` 连接成功后通过 `sqlx::migrate!` 自动执行；
+
 - 表结构变更只追加新文件，**不修改历史迁移**；
+
 - 初始迁移 `0001_init.sql` 建示例表 `items(id, name, note, created_at)`。
 
 ### 10.3 数据同步（独立 CLI）
@@ -258,9 +268,13 @@ tauri-sqlite-skeleton/
 同步由独立 bin `data-sync` 承担，不依赖 Tauri 运行时，路径解析复用 `resolve_paths`，全部用 `std::fs` 实现，跨平台且不依赖外部命令。同步覆盖整个数据目录，分两类处理：
 
 - **目录镜像**：除受管文件（主库三件套、`local-config.json`、库快照及副档）外，所有文件与子目录递归镜像，目标侧多余项删除；受管文件两侧都不碰。
+
 - **checkpoint**：`PRAGMA wal_checkpoint(TRUNCATE)` 把 WAL 合回主库。
-- **push**：先镜像数据目录，再把主库复制为带时间戳快照 `app-YYYYMMDD-HHmm.db`（冲突带秒/序号，不覆盖），云盘只保留最近 3 份，并同步 `local-config.json`。
+
+- **push**：先镜像数据目录，再把主库复制为带时间戳快照 `app-YYYYMMDD-HHmm.db`（冲突带秒 / 序号，不覆盖），云盘只保留最近 3 份，并同步 `local-config.json`。
+
 - **pull**：先镜像数据目录，再取云盘最新快照（无快照则用 legacy `app.db`），先写临时文件再替换本地库，避免失败丢库；并把云盘 `remoteDataDir` 合并回本机配置。
+
 - mtime 与方向不一致时要求确认；`--yes` 跳过确认与风险中止。
 
 ## 十一、配置与安全
@@ -272,29 +286,35 @@ tauri-sqlite-skeleton/
 | CSP          | `tauri.conf.json`            | 限制 script/connect/object 等来源，禁止 `frame-ancestors`                                          |
 | 能力权限     | `capabilities/default.json`  | 作用于 `main` 窗口，授予 `core:default` 与 `store:default`                                         |
 | 前端设置     | plugin-store `settings.json` | 主题偏好等 KV，autoSave 自动落盘                                                                   |
-| 后端本机配置 | `local-config.json`          | 仅字段 `remoteDataDir`（云盘备份目录），camelCase；留空/缺失回退内置默认目录                       |
+| 后端本机配置 | `local-config.json`          | 仅字段 `remoteDataDir`（云盘备份目录），camelCase；留空 / 缺失回退内置默认目录                     |
 
-# 板块五 · 工程化与操作指南
+# 板块五・工程化与操作指南
 
 ## 十二、测试与工程化
 
 ### 12.1 测试体系
 
 - Vitest 双项目：`node` 环境跑 `.test.ts`，`jsdom` 环境跑 `.test.tsx`（setup 文件 `tests/setup-dom.ts`）；
+
 - 覆盖率 v8，门槛：语句 / 行 60、分支 50、函数 60；bindings、`index.ts`、`types.ts`、`.d.ts` 不计入；
+
 - Rust 单测内联于各模块，`cargo test` 使用内存库、零外部依赖，同时重新生成 ts-rs 绑定。
 
 ### 12.2 CI（.github/workflows/ci.yml）
 
 - 前端任务：`format:check` → `lint` → `typecheck` → `test`；
+
 - Rust 任务：`cargo fmt --check` → `cargo clippy -D warnings` → `cargo test --all`；
+
 - 最后 `git diff --exit-code -- src/lib/api/bindings` 校验共享类型无漂移。
 
 ### 12.3 提交约定
 
 - Conventional Commits，简体中文，格式 `<type>[scope]: <中文描述>`，只写一行标题；
+
 - husky + lint-staged 提交前自动 Oxlint/Prettier/rustfmt，不绕过钩子；
-- 未明确要求不主动 commit / push。
+
+- 未明确要求不主动 commit /push。
 
 ## 十三、常用命令
 
@@ -325,21 +345,29 @@ cargo test            # 单测并生成 ts-rs 绑定
 前端（`src/features/<name>/`）：
 
 1. 新建 `XxxPage.tsx` 页面与 `hooks/use-xxx.ts`；
+
 2. `index.ts` 导出页面与可复用 hook；
+
 3. 私有子组件放 `components/`，常量 `constants.ts`、类型 `types.ts`。
 
 后端（`src-tauri/src/`）：
 
 1. `db/models.rs` 加实体，`db/<name>.rs` 加仓储函数；
+
 2. `dto/<name>.rs` 加 DTO，带 `#[ts(export, export_to = "../../src/lib/api/bindings/<Type>.ts")]`；
+
 3. `services/<name>_service.rs` 加校验与编排；
+
 4. `commands/<name>.rs` 加命令并在 `commands/mod.rs` 导出；
+
 5. `lib.rs` 的 `generate_handler!` 追加命令；
+
 6. 表结构变更追加 `migrations/000X_xxx.sql`。
 
 前端 api 层：
 
 1. `lib/api/ipc.ts` 的 `Command` 加常量；
+
 2. `lib/api/<name>.ts` 写类型化函数并在 `index.ts` 导出。
 
 收尾：在 `src-tauri` 下跑 `cargo test` 重新生成 bindings，再跑 `pnpm typecheck` 与 `pnpm test`。
@@ -347,9 +375,15 @@ cargo test            # 单测并生成 ts-rs 绑定
 ## 十五、复制为新项目的改名清单
 
 1. `package.json` 的 `name`；
+
 2. `src-tauri/Cargo.toml` 的 `package.name`、`[lib] name`、`[[bin]] name`、`default-run`；
+
 3. `src-tauri/src/main.rs` 的 `xxx_lib::run()`；
+
 4. `tauri.conf.json` 的 `productName`、`identifier`、窗口 `title`，以及 `index.html` 的 `<title>`；
+
 5. 替换 `features/items` 与后端 items 相关文件、`migrations/0001_init.sql`；
+
 6. 同步 `lib/api/ipc.ts` 的 `Command` 与 `lib.rs` 的 `generate_handler!`；
+
 7. `lib/theme/tokens.ts` 改品牌色；如改 CSS 变量前缀，同步 `lib/theme/index.ts` 与 `styles/global.css`。
