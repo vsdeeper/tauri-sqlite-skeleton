@@ -93,7 +93,7 @@ pub async fn run(command: SyncCommand, yes: bool) -> Result<(), Box<dyn Error>> 
     }
 
     let config = LocalConfig::load(&resolved.config_path);
-    let remote_dir = PathBuf::from(config.effective_remote_data_dir());
+    let remote_dir = PathBuf::from(config.remote_data_dir.trim());
 
     match command {
         SyncCommand::Push => {
@@ -164,7 +164,9 @@ async fn push(
         }
     }
 
-    fs::create_dir_all(remote_dir)?;
+    if !remote_dir.is_dir() {
+        return Err(format!("云盘目录不存在: {}", remote_dir.display()).into());
+    }
     // 先镜像非受管文件（资产、附件等），主库与配置随后单独处理
     mirror::mirror(base_dir, remote_dir)?;
     let remote_names = read_dir_names(remote_dir);
@@ -261,9 +263,7 @@ async fn pull(
     if remote_config.exists() {
         let incoming = LocalConfig::load(&remote_config);
         let mut local = LocalConfig::load(config_path);
-        if let Some(remote_dir_value) = incoming.remote_data_dir_nonempty() {
-            local.remote_data_dir = remote_dir_value.to_string();
-        }
+        local.remote_data_dir = incoming.remote_data_dir;
         local.save(config_path)?;
     }
 

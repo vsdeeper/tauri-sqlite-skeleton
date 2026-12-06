@@ -193,27 +193,27 @@ tauri-sqlite-skeleton/
 
 ### 7.2 分层模块
 
-| 层       | 文件                       | 职责                                                                                     |
-| -------- | -------------------------- | ---------------------------------------------------------------------------------------- |
-| commands | `commands/mod.rs`          | 模块导出与命令注册汇总                                                                   |
-| commands | `commands/health.rs`       | `health_check`（IPC 通道）、`db_status`（数据库连通状态）                                |
-| commands | `commands/items.rs`        | `list_items` / `create_item` / `delete_item`，仅收参转发                                 |
-| services | `services/item_service.rs` | 入参校验（trim、非空、长度上限 200/2000）、调仓储、实体转 DTO                            |
-| db       | `db/mod.rs`                | 导出连接池类型 `DbPool` 与子模块                                                         |
-| db       | `db/manager.rs`            | `DbManager`：有界重试与迁移、`get_pool` / `is_connected`、后台重连                       |
-| db       | `db/pool.rs`               | 连接选项与连接池：WAL、外键、忙等待；文件库 4 连接、内存库 1 连接                        |
-| db       | `db/paths.rs`              | 库位置解析（`DbTarget`：文件 / 内存）、`ResolvedPaths`                                   |
-| db       | `db/models.rs`             | DB 实体 `Item`（`FromRow`）与入参结构 `NewItem`                                          |
-| db       | `db/items.rs`              | 仓储函数：纯 SQL，返回实体；列表倒序、插入 `RETURNING`、删除返回行数                     |
-| dto      | `dto/item.rs`              | `ItemDto`（出参）、`NewItemDto`（入参），`From<Item>` 映射，ts-rs 导出                   |
-| sync     | `sync/mod.rs`              | 同步模块导出：`SyncCommand`（push/pull/checkpoint）与 `run` 入口                         |
-| sync     | `sync/engine.rs`           | push/pull 编排：目录镜像、风险检测、mtime 比对、快照复制与配置合并                       |
-| sync     | `sync/mirror.rs`           | 数据目录递归镜像：复制非受管条目并删除目标多余项，受管文件两侧跳过                       |
-| sync     | `sync/snapshot.rs`         | 快照命名、排序键、最新选择、保留份数清理                                                 |
-| sync     | `sync/checkpoint.rs`       | `PRAGMA wal_checkpoint(TRUNCATE)`，把 WAL 合回主库                                       |
-| bin      | `bin/sync.rs`              | 同步 CLI 入口，解析参数并构建 current-thread Tokio 运行时                                |
-| http     | `http/client.rs`           | 共享 reqwest 客户端：15 秒超时、统一 UA；含 `fetch_text` 示例                            |
-| config   | `config/mod.rs`            | `LocalConfig`（仅 `remoteDataDir`），读写 `local-config.json`，缺失 / 留空回退内置默认值 |
+| 层       | 文件                       | 职责                                                                                                  |
+| -------- | -------------------------- | ----------------------------------------------------------------------------------------------------- |
+| commands | `commands/mod.rs`          | 模块导出与命令注册汇总                                                                                |
+| commands | `commands/health.rs`       | `health_check`（IPC 通道）、`db_status`（数据库连通状态）                                             |
+| commands | `commands/items.rs`        | `list_items` / `create_item` / `delete_item`，仅收参转发                                              |
+| services | `services/item_service.rs` | 入参校验（trim、非空、长度上限 200/2000）、调仓储、实体转 DTO                                         |
+| db       | `db/mod.rs`                | 导出连接池类型 `DbPool` 与子模块                                                                      |
+| db       | `db/manager.rs`            | `DbManager`：有界重试与迁移、`get_pool` / `is_connected`、后台重连                                    |
+| db       | `db/pool.rs`               | 连接选项与连接池：WAL、外键、忙等待；文件库 4 连接、内存库 1 连接                                     |
+| db       | `db/paths.rs`              | 库位置解析（`DbTarget`：文件 / 内存）、`ResolvedPaths`                                                |
+| db       | `db/models.rs`             | DB 实体 `Item`（`FromRow`）与入参结构 `NewItem`                                                       |
+| db       | `db/items.rs`              | 仓储函数：纯 SQL，返回实体；列表倒序、插入 `RETURNING`、删除返回行数                                  |
+| dto      | `dto/item.rs`              | `ItemDto`（出参）、`NewItemDto`（入参），`From<Item>` 映射，ts-rs 导出                                |
+| sync     | `sync/mod.rs`              | 同步模块导出：`SyncCommand`（push/pull/checkpoint）与 `run` 入口                                      |
+| sync     | `sync/engine.rs`           | push/pull 编排：目录镜像、风险检测、mtime 比对、快照复制与配置合并                                    |
+| sync     | `sync/mirror.rs`           | 数据目录递归镜像：复制非受管条目并删除目标多余项，受管文件两侧跳过                                    |
+| sync     | `sync/snapshot.rs`         | 快照命名、排序键、最新选择、保留份数清理                                                              |
+| sync     | `sync/checkpoint.rs`       | `PRAGMA wal_checkpoint(TRUNCATE)`，把 WAL 合回主库                                                    |
+| bin      | `bin/sync.rs`              | 同步 CLI 入口，解析参数并构建 current-thread Tokio 运行时                                             |
+| http     | `http/client.rs`           | 共享 reqwest 客户端：15 秒超时、统一 UA；含 `fetch_text` 示例                                         |
+| config   | `config/mod.rs`            | `LocalConfig`（仅 `remoteDataDir`），读写 `local-config.json`，首次写入内置初始目录，之后以配置值为准 |
 
 # 板块四・运行时数据流
 
@@ -277,6 +277,8 @@ tauri-sqlite-skeleton/
 
 - mtime 与方向不一致时要求确认；`--yes` 跳过确认与风险中止。
 
+- 云盘目录在设置页修改：点「选择目录」走系统目录选择框，选完立即写入 `local-config.json`；目录不存在直接报错，不做自动创建。
+
 ## 十一、配置与安全
 
 | 项           | 位置                         | 说明                                                                                               |
@@ -284,9 +286,9 @@ tauri-sqlite-skeleton/
 | 应用标识     | `tauri.conf.json`            | `productName`、`identifier`（`com.taurisqliteskeleton`）、窗口标题与尺寸（1200×800，最小 900×600） |
 | 构建联动     | `tauri.conf.json`            | dev 前跑 `pnpm dev:web`（端口 1420），build 前跑 `pnpm build:web`，产物目录 `../dist`              |
 | CSP          | `tauri.conf.json`            | 限制 script/connect/object 等来源，禁止 `frame-ancestors`                                          |
-| 能力权限     | `capabilities/default.json`  | 作用于 `main` 窗口，授予 `core:default` 与 `store:default`                                         |
+| 能力权限     | `capabilities/default.json`  | 作用于 `main` 窗口，授予 `core:default`、`store:default` 与 `dialog:default`                       |
 | 前端设置     | plugin-store `settings.json` | 主题偏好等 KV，autoSave 自动落盘                                                                   |
-| 后端本机配置 | `local-config.json`          | 仅字段 `remoteDataDir`（云盘备份目录），camelCase；留空 / 缺失回退内置默认目录                     |
+| 后端本机配置 | `local-config.json`          | 仅字段 `remoteDataDir`（云盘备份目录），camelCase；设置页用目录选择框维护，写入后同步直接读取      |
 
 # 板块五・工程化与操作指南
 

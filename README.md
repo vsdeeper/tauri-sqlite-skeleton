@@ -103,7 +103,7 @@ cargo run --bin data-sync -- pull         # 云盘快照 → 本地
 
 - 配置文件 `local-config.json` 仅一个字段：
 
-  - `remoteDataDir`：云盘备份目录，push/pull 的目标；留空或文件缺失时回退内置默认目录。
+  - `remoteDataDir`：云盘备份目录，push/pull 的目标；可在应用设置页用目录选择框修改，首次生成配置时写入内置初始目录。
 
 - `checkpoint`：把 WAL 合回主库；`push`：镜像资产 + 写库快照；`pull`：镜像资产 + 取最新快照替换本地库。
 

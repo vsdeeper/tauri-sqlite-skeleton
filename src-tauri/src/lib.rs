@@ -8,6 +8,7 @@ pub mod services;
 pub mod state;
 pub mod sync;
 
+use commands::config::{get_sync_config, set_sync_config};
 use commands::health::{db_status, health_check};
 use commands::items::{create_item, delete_item, list_items};
 use db::manager::DbManager;
@@ -24,6 +25,7 @@ pub fn run() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_store::Builder::new().build())
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let base_dir = app.path().app_data_dir()?;
             let resolved = resolve_paths(&base_dir)?;
@@ -52,7 +54,9 @@ pub fn run() {
             db_status,
             list_items,
             create_item,
-            delete_item
+            delete_item,
+            get_sync_config,
+            set_sync_config
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

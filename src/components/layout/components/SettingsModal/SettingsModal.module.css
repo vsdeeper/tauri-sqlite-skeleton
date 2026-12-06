@@ -7,6 +7,38 @@
   padding-inline-end: 16px;
 }
 
+.inset + .inset {
+  margin-top: 24px;
+}
+
 .description {
   margin: 8px 0 12px;
+}
+
+/* 标签行右侧的「选择目录」按钮与输入框右边缘对齐 */
+.field :global(.ant-form-item-label > label) {
+  width: 100%;
+}
+
+.field :global(.ant-form-item-label > label::after) {
+  display: none;
+}
+
+.label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+}
+
+.labelText {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.labelIcon {
+  color: var(--app-color-text-secondary);
+  cursor: help;
 }
