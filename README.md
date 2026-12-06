@@ -39,10 +39,9 @@ src-tauri/src/            Rust 后端源码
   services/               领域服务，业务编排与校验
   db/                     连接管理、连接池、实体模型与仓储
   dto/                    跨 IPC 边界的 DTO，与 DB 实体解耦
-  sync/                   数据同步模块（checkpoint、快照、push/pull）
-  bin/sync.rs             同步 CLI 入口
+  sync/                   数据同步模块（sync.json、快照、push/pull）
   http/                   reqwest 客户端封装
-  config/ error/ state/   配置、统一错误、托管状态
+  error/ state/           统一错误、托管状态
   migrations/             SQL 迁移，按序号追加
 ```
 
@@ -62,7 +61,7 @@ src-tauri/src/            Rust 后端源码
 
 5. **视觉**：`src/lib/theme/tokens.ts` 改品牌色；CSS 变量前缀 `--app-*` 由 `cssVar.prefix` 决定，如需改成自己的名字，同时改 `src/lib/theme/index.ts` 与 `src/styles/global.css`。
 
-6. **本机配置**：`local-config.json` 的 `remoteDataDir` 改成新项目对应的云盘备份目录。
+6. **同步数据**：`sync.json` 的 `remoteDataDir` 改成新项目对应的云盘备份目录（也可在工作台同步卡片用目录选择框修改）。
 
 改完执行 `pnpm typecheck && pnpm test && cargo test`（在 `src-tauri` 下），ts-rs 会重新生成 `src/lib/api/bindings/`。
 
@@ -79,7 +78,7 @@ pnpm test                # 前端测试
 pnpm test:coverage       # 覆盖率（门槛：语句/行 60、分支 50、函数 60）
 
 # 数据库：嵌入式 SQLite，无需启动服务
-# 库文件默认创建在应用数据目录（identifier 目录）下的 app.db，local-config.json 同目录
+# 库文件默认创建在应用数据目录（identifier 目录）下的 app.db，sync.json 同目录
 # 覆盖库位置：DATABASE_URL=<文件路径|sqlite::memory:>
 
 # Rust（在 src-tauri 下）
@@ -87,27 +86,19 @@ cargo check
 cargo clippy --all-targets -- -D warnings
 cargo fmt --all -- --check
 cargo test               # 同时生成 ts-rs 绑定到 src/lib/api/bindings
-
-# 数据同步（在 src-tauri 下，独立 bin）
-cargo run --bin data-sync -- checkpoint   # WAL 合回主库
-cargo run --bin data-sync -- push         # 本地 → 云盘快照
-cargo run --bin data-sync -- pull         # 云盘快照 → 本地
 ```
 
 ## 数据同步
 
-数据同步由独立 CLI（bin `data-sync`）承担，不依赖 Tauri 运行时，路径解析与主应用共用同一套逻辑，同步范围覆盖整个数据目录：
+数据同步在工作台「数据同步」卡片内闭环，经 IPC 调用 Rust 同步引擎，路径解析与主应用共用同一套逻辑，同步范围覆盖整个数据目录：
 
 - 除受管文件外的所有文件与子目录（附件、资产等）做递归镜像，目标侧多余项一并删除；
-- 主库 `app.db` 单独写成带时间戳快照、保留最近 3 份；`local-config.json` 单独复制/合并。
 
-- 配置文件 `local-config.json` 仅一个字段：
+- 主库 `app.db` 单独写成带时间戳快照、保留最近 3 份；同步配置与状态统一记录在 `sync.json`。
 
-  - `remoteDataDir`：云盘备份目录，push/pull 的目标；可在应用设置页用目录选择框修改，首次生成配置时写入内置初始目录。
+- `sync.json` 包含云盘目录 `remoteDataDir` 与最近一次同步状态（方向、结果、时间、快照名、错误信息）；点卡片上的「选择目录」走系统目录框，选完校验后立即生效，旧 `local-config.json` 会自动迁移并删除。
 
-- `checkpoint`：把 WAL 合回主库；`push`：镜像资产 + 写库快照；`pull`：镜像资产 + 取最新快照替换本地库。
-
-- 同步前检测 `-wal/-shm` 风险并比对修改时间，确认后才执行；追加 `--yes` 可跳过确认。
+- 「推送到云盘」：checkpoint 合并 WAL + 镜像资产 + 写库快照；「从云盘拉取」：关闭连接池 + 镜像资产 + 取最新快照替换本地库（覆盖本机、不可撤销，需二次确认）。
 
 完整机制见 [ARCHITECTURE.md](./docs/ARCHITECTURE.md)。
 

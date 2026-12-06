@@ -7,8 +7,10 @@ export const Command = {
   ListItems: 'list_items',
   CreateItem: 'create_item',
   DeleteItem: 'delete_item',
-  GetSyncConfig: 'get_sync_config',
+  GetSyncData: 'get_sync_data',
   SetSyncConfig: 'set_sync_config',
+  SyncPush: 'sync_push',
+  SyncPull: 'sync_pull',
 } as const;
 
 /** 类型化 IPC 统一入口：所有命令经此调用，便于替换、拦截与埋点 */

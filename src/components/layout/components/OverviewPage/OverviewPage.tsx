@@ -1,6 +1,7 @@
 import { Typography } from 'antd';
 import FeatureCards from '../FeatureCards';
 import StatsRow from '../StatsRow';
+import SyncStatusCard from '../SyncStatusCard';
 import WelcomeBanner from '../WelcomeBanner';
 import { WELCOME_TEXT } from '../../constants';
 import styles from './OverviewPage.module.css';
@@ -17,6 +18,7 @@ export default function OverviewPage() {
       </Typography.Paragraph>
       <FeatureCards />
       <StatsRow />
+      <SyncStatusCard />
       <WelcomeBanner />
     </div>
   );

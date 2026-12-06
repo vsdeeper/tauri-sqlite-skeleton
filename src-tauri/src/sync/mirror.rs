@@ -2,22 +2,22 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
-use crate::db::paths::{CONFIG_FILE_NAME, DB_FILE_NAME};
+use crate::db::paths::{DB_FILE_NAME, SYNC_FILE_NAME};
 
 use super::snapshot;
 
 /// 把数据目录 `src` 镜像到 `dest`：递归复制非受管条目，并删除 `dest` 上多余的非受管条目。
-/// 受管文件（主库、本机配置、库快照及其副档）由各自逻辑单独处理，这里两侧都不碰。
+/// 受管文件（主库、同步数据、库快照及其副档）由各自逻辑单独处理，这里两侧都不碰。
 pub fn mirror(src: &Path, dest: &Path) -> io::Result<()> {
     fs::create_dir_all(dest)?;
     copy_recursive(src, dest, true)?;
     remove_extra(src, dest, true)
 }
 
-/// 根目录下由同步逻辑单独管理的条目名：主库及其 WAL 副档、本机配置、库快照及其副档。
+/// 根目录下由同步逻辑单独管理的条目名：主库及其 WAL 副档、同步数据、库快照及其副档。
 fn is_managed_entry(name: &str) -> bool {
     if name == DB_FILE_NAME
-        || name == CONFIG_FILE_NAME
+        || name == SYNC_FILE_NAME
         || name == format!("{DB_FILE_NAME}-wal")
         || name == format!("{DB_FILE_NAME}-shm")
     {
@@ -87,7 +87,7 @@ mod tests {
         assert!(is_managed_entry("app.db"));
         assert!(is_managed_entry("app.db-wal"));
         assert!(is_managed_entry("app.db-shm"));
-        assert!(is_managed_entry("local-config.json"));
+        assert!(is_managed_entry("sync.json"));
         assert!(is_managed_entry("app-20261205-1930.db"));
         assert!(is_managed_entry("app-20261205-193045.db"));
         assert!(is_managed_entry("app-20261205-1930.db-wal"));

@@ -16,6 +16,8 @@ pub enum AppError {
     InvalidArgument(String),
     #[error("数据库当前不可用，请稍后重试")]
     DbUnavailable,
+    #[error("同步错误: {0}")]
+    Sync(String),
 }
 
 /// 命令返回类型别名

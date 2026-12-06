@@ -1,5 +1,4 @@
 pub mod commands;
-pub mod config;
 pub mod db;
 pub mod dto;
 pub mod error;
@@ -8,9 +7,9 @@ pub mod services;
 pub mod state;
 pub mod sync;
 
-use commands::config::{get_sync_config, set_sync_config};
 use commands::health::{db_status, health_check};
 use commands::items::{create_item, delete_item, list_items};
+use commands::sync::{get_sync_data, set_sync_config, sync_pull, sync_push};
 use db::manager::DbManager;
 use db::paths::resolve_paths;
 use reqwest::Client;
@@ -55,8 +54,10 @@ pub fn run() {
             list_items,
             create_item,
             delete_item,
-            get_sync_config,
-            set_sync_config
+            get_sync_data,
+            set_sync_config,
+            sync_push,
+            sync_pull
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

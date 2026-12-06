@@ -4,8 +4,10 @@ use crate::error::{AppError, AppResult};
 
 /// 主库文件名
 pub const DB_FILE_NAME: &str = "app.db";
-/// 本机配置文件名
-pub const CONFIG_FILE_NAME: &str = "local-config.json";
+/// 同步数据文件名（云盘目录配置 + 最近同步状态）
+pub const SYNC_FILE_NAME: &str = "sync.json";
+/// 旧版本机配置文件名，仅用于一次性迁移
+pub const LEGACY_CONFIG_FILE_NAME: &str = "local-config.json";
 
 /// 数据库目标：文件库或内存库（测试用）
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -28,14 +30,15 @@ impl DbTarget {
 pub struct ResolvedPaths {
     pub data_dir: PathBuf,
     pub target: DbTarget,
-    pub config_path: PathBuf,
+    pub sync_path: PathBuf,
+    pub legacy_config_path: PathBuf,
 }
 
 /// 解析数据目录，优先级：
 /// 1. `DATABASE_URL`：直接指定库文件（含 `sqlite::memory:`）
-/// 2. 默认直接用基础目录，库文件与配置文件均放在 identifier 根目录
+/// 2. 默认直接用基础目录，库文件与同步数据均放在 identifier 根目录
 pub fn resolve_paths(base_dir: &Path) -> AppResult<ResolvedPaths> {
-    let config_path = base_dir.join(CONFIG_FILE_NAME);
+    let sync_path = base_dir.join(SYNC_FILE_NAME);
 
     if let Ok(url) = std::env::var("DATABASE_URL") {
         let target = parse_database_url(url.trim())?;
@@ -49,14 +52,16 @@ pub fn resolve_paths(base_dir: &Path) -> AppResult<ResolvedPaths> {
         return Ok(ResolvedPaths {
             data_dir,
             target,
-            config_path,
+            sync_path,
+            legacy_config_path: base_dir.join(LEGACY_CONFIG_FILE_NAME),
         });
     }
 
     Ok(ResolvedPaths {
         target: DbTarget::File(base_dir.join(DB_FILE_NAME)),
-        config_path,
+        sync_path,
         data_dir: base_dir.to_path_buf(),
+        legacy_config_path: base_dir.join(LEGACY_CONFIG_FILE_NAME),
     })
 }
 

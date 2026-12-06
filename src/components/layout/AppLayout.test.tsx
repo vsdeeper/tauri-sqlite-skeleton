@@ -16,14 +16,6 @@ vi.mock('@/components/theme', () => ({
   }),
 }));
 
-// 设置弹窗会读取同步配置，jsdom 里没有 Tauri IPC，这里给出固定返回值
-vi.mock('@/lib/api', () => ({
-  getSyncConfig: vi.fn().mockResolvedValue({
-    remoteDataDir: 'D:\\华为云盘',
-  }),
-  setSyncConfig: vi.fn(),
-}));
-
 import AppLayout from './AppLayout';
 import { DEFAULT_MENU_KEY, MENU_ITEMS } from './constants';
 import type { MenuKey } from './types';
@@ -70,6 +62,5 @@ describe('AppLayout', () => {
     renderLayout();
     await user.click(screen.getByRole('button', { name: /设置/ }));
     expect(await screen.findByText('外观主题')).toBeInTheDocument();
-    expect(await screen.findByDisplayValue(/华为云盘/)).toBeInTheDocument();
   });
 });

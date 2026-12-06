@@ -36,10 +36,9 @@ src-tauri/src/            Rust 后端源码
   services/               领域服务，业务编排与校验
   db/                     连接管理、连接池、实体与仓储
   dto/                    跨 IPC 边界 DTO，与 DB 实体解耦
-  sync/                   数据同步模块（目录镜像、checkpoint、快照、push/pull）
-  bin/sync.rs             同步 CLI 入口
+  sync/                   数据同步模块（sync.json、目录镜像、快照、push/pull）
   http/                   reqwest 客户端封装
-  config/ error/ state/   配置、统一错误、托管状态
+  error/ state/           统一错误、托管状态
 ```
 
 ## 分层与依赖规则
@@ -104,22 +103,16 @@ cargo check
 cargo clippy --all-targets -- -D warnings
 cargo fmt --all -- --check
 cargo test               # 同时生成 ts-rs 绑定到 src/lib/api/bindings
-
-# 数据同步（在 src-tauri 下，独立 bin）
-cargo run --bin data-sync -- checkpoint   # WAL 合回主库
-cargo run --bin data-sync -- push         # 本地 → 云盘快照
-cargo run --bin data-sync -- pull         # 云盘快照 → 本地
-# 追加 --yes 跳过确认与风险中止
 ```
 
 ## 数据同步
 
-- 同步为独立 CLI（bin `data-sync`），不依赖 Tauri 运行时；数据目录解析与主应用共用 `db::paths::resolve_paths`。
-- 同步覆盖整个数据目录：非受管文件与子目录递归镜像（目标多余项删除）；主库走快照、配置单独处理，受管文件镜像时两侧跳过。
-- 配置文件 `local-config.json` 位于应用数据根目录（identifier 目录），仅一个字段 `remoteDataDir`：云盘备份目录，push/pull 的目标；留空或文件缺失时回退内置默认目录。
-- 库文件与配置文件均直接放在 identifier 根目录。
-- push 写带时间戳的快照 `app-YYYYMMDD-HHmm.db`（不覆盖、冲突带秒/序号），云盘只保留最近 3 份；pull 取最新快照，先写临时文件再替换，避免失败丢本地库。
-- 风险检测：存在 `-wal/-shm`（应用可能在跑）默认中止；mtime 与同步方向不一致时要求确认。先关应用或执行 `checkpoint` 再同步。
+- 同步只在工作台「数据同步」卡片触发，经 IPC 命令（`sync_push` / `sync_pull`）调用后端，不再有独立 CLI；数据目录解析与主应用共用 `db::paths::resolve_paths`。
+- 同步数据统一存放在应用数据根目录的 `sync.json`（结构 `sync::data::SyncData`）：云盘目录 `remoteDataDir` + 最近一次同步的方向、结果、时间、快照名与错误信息；旧 `local-config.json` 首次读取时自动迁移并删除。
+- 同步覆盖整个数据目录：非受管文件与子目录递归镜像（目标多余项删除）；主库与 `sync.json` 为受管文件，镜像时两侧跳过，分别走快照与状态写入。
+- push 先 `checkpoint` 把 WAL 合回主库，再镜像文件并把主库复制为带时间戳快照 `app-YYYYMMDD-HHmm.db`（不覆盖、冲突带秒/序号），云盘只保留最近 3 份。
+- pull 先关闭连接池释放 Windows 文件占用，镜像后取最新快照（无快照回退 legacy `app.db`），先写 `.partial` 再 rename 替换本地库，最后确保重连；该操作覆盖本机、不可撤销，前端用 Popconfirm 危险确认。
+- 成功与失败都写回 `sync.json`，失败再把原错误返回前端提示。
 
 ## 共享类型
 

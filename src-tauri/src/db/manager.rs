@@ -67,6 +67,24 @@ impl DbManager {
         sqlx::query("SELECT 1").execute(&pool).await.is_ok()
     }
 
+    /// 在主连接池执行 WAL checkpoint(TRUNCATE)，把 WAL 合回主库
+    pub async fn checkpoint(&self) -> Result<(), AppError> {
+        let pool = self.get_pool().await?;
+        sqlx::query("PRAGMA wal_checkpoint(TRUNCATE)")
+            .execute(&pool)
+            .await?;
+        Ok(())
+    }
+
+    /// 关闭并丢弃连接池以释放文件占用，调用方负责后续 connect 重连
+    pub async fn close(&self) -> Result<(), AppError> {
+        let mut guard = self.pool.write().await;
+        if let Some(pool) = guard.take() {
+            pool.close().await;
+        }
+        Ok(())
+    }
+
     /// 当前数据库目标（文件路径或内存）
     pub fn target(&self) -> &DbTarget {
         &self.target
