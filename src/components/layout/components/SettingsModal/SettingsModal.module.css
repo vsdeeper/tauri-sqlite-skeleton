@@ -1,0 +1,12 @@
+.body {
+  max-height: calc(100vh - 200px);
+  overflow-y: auto;
+}
+
+.inset {
+  padding-inline-end: 16px;
+}
+
+.description {
+  margin: 8px 0 12px;
+}

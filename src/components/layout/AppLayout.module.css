@@ -1,0 +1,27 @@
+.layout {
+  height: 100%;
+}
+
+.sider {
+  overflow: hidden;
+  background: var(--app-color-bg-layout);
+  border-inline-end: 1px solid var(--app-color-border-secondary);
+}
+
+/* Sider 把内容包在 children 容器里，flex 落在这里才能让菜单区撑开、设置钉底 */
+.sider :global(.ant-layout-sider-children) {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.settings {
+  padding: 12px;
+  border-top: 1px solid var(--app-color-border-secondary);
+}
+
+.content {
+  height: 100%;
+  overflow: hidden;
+  background: var(--app-color-bg-base);
+}

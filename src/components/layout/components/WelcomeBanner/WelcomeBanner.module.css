@@ -1,0 +1,48 @@
+.banner {
+  position: relative;
+  margin-top: 24px;
+  padding: 28px 32px;
+  overflow: hidden;
+  /* 全部取主题变量，浅色为淡蓝、深色自动转深蓝，切换主题即跟随 */
+  background: linear-gradient(
+    120deg,
+    var(--app-color-primary-bg) 0%,
+    color-mix(in srgb, var(--app-color-primary-bg) 50%, var(--app-color-bg-container)) 55%,
+    var(--app-color-primary-bg) 100%
+  );
+  border-radius: 12px;
+}
+
+.content {
+  position: relative;
+  z-index: 1;
+  max-width: 420px;
+}
+
+.title {
+  margin: 0 0 8px;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--app-color-text-base);
+}
+
+.text {
+  margin: 0 0 16px;
+  font-size: 13px;
+  color: var(--app-color-text-secondary);
+}
+
+.decor {
+  position: absolute;
+  right: -40px;
+  bottom: -60px;
+  width: 220px;
+  height: 220px;
+  /* 光晕取当前主题主色，按 22% 透明度混合，深浅模式自适应 */
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--app-color-primary) 22%, transparent) 0%,
+    transparent 70%
+  );
+  border-radius: 50%;
+}
