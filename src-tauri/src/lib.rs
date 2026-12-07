@@ -9,7 +9,7 @@ pub mod sync;
 
 use commands::health::{db_status, health_check};
 use commands::items::{create_item, delete_item, list_items};
-use commands::sync::{get_sync_data, set_sync_config, sync_pull, sync_push};
+use commands::sync::{get_sync_data, set_sync_config, sync_preview, sync_pull, sync_push};
 use db::manager::DbManager;
 use db::paths::resolve_paths;
 use reqwest::Client;
@@ -57,7 +57,8 @@ pub fn run() {
             get_sync_data,
             set_sync_config,
             sync_push,
-            sync_pull
+            sync_pull,
+            sync_preview
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

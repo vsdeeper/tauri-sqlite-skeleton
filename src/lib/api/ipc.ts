@@ -11,6 +11,7 @@ export const Command = {
   SetSyncConfig: 'set_sync_config',
   SyncPush: 'sync_push',
   SyncPull: 'sync_pull',
+  SyncPreview: 'sync_preview',
 } as const;
 
 /** 类型化 IPC 统一入口：所有命令经此调用，便于替换、拦截与埋点 */

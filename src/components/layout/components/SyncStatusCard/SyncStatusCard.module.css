@@ -18,16 +18,14 @@
 
 .label {
   flex-shrink: 0;
-  width: 64px;
+  width: 96px;
+  white-space: nowrap;
   color: var(--app-color-text-secondary);
 }
 
 .value {
   flex: 1;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   color: var(--app-color-text-base);
 }
 

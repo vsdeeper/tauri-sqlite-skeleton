@@ -6,7 +6,7 @@ use tauri::State;
 use crate::error::{AppError, AppResult};
 use crate::state::AppState;
 use crate::sync;
-use crate::sync::SyncData;
+use crate::sync::{SyncData, SyncPreviewDto};
 
 /// 读取同步数据（云盘目录 + 最近同步状态）；首次读取时生成 sync.json 并清掉旧配置
 #[tauri::command]
@@ -45,6 +45,12 @@ pub async fn sync_push(state: State<'_, AppState>) -> AppResult<SyncData> {
 #[tauri::command]
 pub async fn sync_pull(state: State<'_, AppState>) -> AppResult<SyncData> {
     sync::pull(&state.db, &state.resolved).await
+}
+
+/// 读取同步预览（云盘快照实况 + 本次操作影响），只读不写
+#[tauri::command]
+pub async fn sync_preview(state: State<'_, AppState>) -> AppResult<SyncPreviewDto> {
+    sync::preview(&state.resolved)
 }
 
 /// 校验云盘目录：必填、绝对路径、不落在应用数据目录内、目录必须真实存在

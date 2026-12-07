@@ -1,12 +1,20 @@
-import { App, Badge, Button, Card, Popconfirm, Tag, Tooltip, Typography } from 'antd';
+import { App, Badge, Button, Card, Tag, Typography } from 'antd';
 import { CloudDownloadOutlined, CloudUploadOutlined } from '@ant-design/icons';
 import { open } from '@tauri-apps/plugin-dialog';
+import { useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
 import dayjs from 'dayjs';
 import 'dayjs/locale/zh-cn';
 import relativeTime from 'dayjs/plugin/relativeTime';
-import { usePullSync, usePushSync, useSaveSyncConfig, useSyncData } from '@/features/sync';
 import {
-  CANCEL_TEXT,
+  syncPreviewQueryKey,
+  usePullSync,
+  usePushSync,
+  useSaveSyncConfig,
+  useSyncData,
+  useSyncPreview,
+} from '@/features/sync';
+import {
   CARD_TITLE,
   DIRECTION_TEXT,
   DIR_UPDATED,
@@ -14,28 +22,34 @@ import {
   LAST_SYNC_LABEL,
   PICK_DIR_TEXT,
   PICK_DIR_UNSUPPORTED,
-  PULL_CONFIRM,
   PULL_TEXT,
-  PUSH_CONFIRM,
   PUSH_TEXT,
   REMOTE_DIR_LABEL,
   SNAPSHOT_LABEL,
 } from './constants';
+import SyncConfirmModal from './SyncConfirmModal';
 import styles from './SyncStatusCard.module.css';
 
 dayjs.extend(relativeTime);
 dayjs.locale('zh-cn');
 
+type ModalDirection = 'push' | 'pull';
+
 /** 工作台数据同步卡片：云盘目录配置 + 最近同步状态 + 推送/拉取，卡片内闭环 */
 export default function SyncStatusCard() {
   const { message } = App.useApp();
+  const queryClient = useQueryClient();
   const syncData = useSyncData();
   const saveConfig = useSaveSyncConfig();
   const push = usePushSync();
   const pull = usePullSync();
 
+  const [modalDirection, setModalDirection] = useState<ModalDirection | null>(null);
+  const preview = useSyncPreview(Boolean(modalDirection));
+
   const data = syncData.data;
   const hasLastSync = Boolean(data?.lastDirection && data?.lastStatus);
+  const submitting = push.isPending || pull.isPending;
 
   // 目录只能通过系统选择框挑选，选完立即落盘
   const handlePickDirectory = async () => {
@@ -57,19 +71,39 @@ export default function SyncStatusCard() {
 
   const notifyError = (error: unknown) => message.error(String(error));
 
+  const closeModal = () => {
+    if (!submitting) setModalDirection(null);
+  };
+
+  // 确认后执行对应同步，成功关闭弹窗并刷新预览；失败保留弹窗并提示
+  const handleConfirm = () => {
+    const options = {
+      onSuccess: () => {
+        setModalDirection(null);
+        void queryClient.invalidateQueries({ queryKey: syncPreviewQueryKey });
+      },
+      onError: notifyError,
+    };
+    if (modalDirection === 'push') {
+      push.mutate(undefined, options);
+    } else if (modalDirection === 'pull') {
+      pull.mutate(undefined, options);
+    }
+  };
+
   return (
     <section className={styles.section}>
       <Card loading={syncData.isLoading}>
         <div className={styles.header}>
           <Typography.Text strong>{CARD_TITLE}</Typography.Text>
-          {push.isPending || pull.isPending ? <Badge status="processing" text="同步中" /> : null}
+          {submitting ? <Badge status="processing" text="同步中" /> : null}
         </div>
 
         <div className={styles.row}>
           <span className={styles.label}>{REMOTE_DIR_LABEL}</span>
-          <Tooltip title={data?.remoteDataDir}>
-            <span className={styles.value}>{data?.remoteDataDir}</span>
-          </Tooltip>
+          <Typography.Text className={styles.value} ellipsis={{ tooltip: data?.remoteDataDir }}>
+            {data?.remoteDataDir}
+          </Typography.Text>
           <Button type="link" size="small" onClick={handlePickDirectory}>
             {PICK_DIR_TEXT}
           </Button>
@@ -96,7 +130,9 @@ export default function SyncStatusCard() {
         {data?.snapshotName ? (
           <div className={styles.row}>
             <span className={styles.label}>{SNAPSHOT_LABEL}</span>
-            <span className={styles.value}>{data.snapshotName}</span>
+            <Typography.Text className={styles.value} ellipsis={{ tooltip: data.snapshotName }}>
+              {data.snapshotName}
+            </Typography.Text>
           </div>
         ) : null}
 
@@ -107,41 +143,37 @@ export default function SyncStatusCard() {
         ) : null}
 
         <div className={styles.actions}>
-          <Popconfirm
-            title={PUSH_CONFIRM}
-            okText={PUSH_TEXT}
-            cancelText={CANCEL_TEXT}
-            onConfirm={() => push.mutate(undefined, { onError: notifyError })}
+          <Button
+            type="primary"
+            icon={<CloudUploadOutlined />}
+            loading={push.isPending}
+            disabled={pull.isPending}
+            onClick={() => setModalDirection('push')}
           >
-            <Button
-              type="primary"
-              icon={<CloudUploadOutlined />}
-              loading={push.isPending}
-              disabled={pull.isPending}
-            >
-              {PUSH_TEXT}
-            </Button>
-          </Popconfirm>
-
-          <Popconfirm
-            title={PULL_CONFIRM}
-            okText={PULL_TEXT}
-            cancelText={CANCEL_TEXT}
-            okButtonProps={{ danger: true }}
-            onConfirm={() => pull.mutate(undefined, { onError: notifyError })}
+            {PUSH_TEXT}
+          </Button>
+          <Button
+            type="primary"
+            danger
+            icon={<CloudDownloadOutlined />}
+            loading={pull.isPending}
+            disabled={push.isPending}
+            onClick={() => setModalDirection('pull')}
           >
-            <Button
-              type="primary"
-              danger
-              icon={<CloudDownloadOutlined />}
-              loading={pull.isPending}
-              disabled={push.isPending}
-            >
-              {PULL_TEXT}
-            </Button>
-          </Popconfirm>
+            {PULL_TEXT}
+          </Button>
         </div>
       </Card>
+
+      <SyncConfirmModal
+        open={Boolean(modalDirection)}
+        direction={modalDirection ?? 'push'}
+        preview={preview.data}
+        loading={preview.isLoading}
+        submitting={submitting}
+        onCancel={closeModal}
+        onConfirm={handleConfirm}
+      />
     </section>
   );
 }

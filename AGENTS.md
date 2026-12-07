@@ -75,6 +75,7 @@ src-tauri/src/            Rust 后端源码
 - 当前规则：
   - `antd-app-hooks.md`：Popconfirm 二次确认、`App.useApp()`、禁止静态 message/modal
   - `antd-form.md`：antd Form 与占位、多行输入、数字输入、字段说明、标签行操作
+  - `antd-list.md`：列表用 `Listy`，禁用已废弃的 `List`
   - `antd-modal.md`：`mask.closable`、框内滚动
   - `antd-select.md`：Select `allowClear`
   - `antd-table.md`：middle 尺寸、link 行操作

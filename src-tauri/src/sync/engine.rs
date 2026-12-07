@@ -129,13 +129,14 @@ fn fail(paths: &ResolvedPaths, direction: SyncDirection, err: AppError) -> AppRe
     Err(err)
 }
 
-/// 列出目录下的文件名（仅文件）
-fn read_dir_names(dir: &Path) -> Vec<String> {
+/// 列出目录下的文件名（仅文件）。用 DirEntry::file_type 而非 Path::is_file，
+/// 避免 follow 云盘 reparse point 触发网络访问而阻塞
+pub(crate) fn read_dir_names(dir: &Path) -> Vec<String> {
     fs::read_dir(dir)
         .map(|entries| {
             entries
                 .filter_map(|entry| entry.ok())
-                .filter(|entry| entry.path().is_file())
+                .filter(|entry| entry.file_type().map(|ft| ft.is_file()).unwrap_or(false))
                 .filter_map(|entry| entry.file_name().to_str().map(str::to_string))
                 .collect()
         })
