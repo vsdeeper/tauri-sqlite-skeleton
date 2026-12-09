@@ -11,7 +11,7 @@ antd 6.6 起 `List` 已废弃、下一大版本移除，列表统一用 `Listy`�
 
 - 数据源用 `items`（不是 `dataSource`），行渲染用 `itemRender`（不是 `renderItem`）。
 - `rowKey` 必填；字符串数组等没有 id 的场景，用函数返回唯一值。
-- `Listy` 没有 `Item` 子组件，行内需要左右分布时自己用 flex 容器（CSS Modules）。
+- `Listy` 没有 `Item` 子组件，行内需要左右分布时用 antd `Flex`（如 `justify="space-between"`），不手写 CSS flex 容器。
 - 短列表保持默认非虚拟（`virtual` 默认 `false`），不用传 `height`；长列表才开 `virtual`。
 
 ```tsx

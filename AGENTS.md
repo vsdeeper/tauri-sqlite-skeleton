@@ -75,6 +75,7 @@ src-tauri/src/            Rust 后端源码
 - `pnpm rules:check` 校验产物无漂移，`pnpm test` 中包含同样校验。
 - 当前规则：
   - `antd-app-hooks.md`：Popconfirm 二次确认、`App.useApp()`、禁止静态 message/modal
+  - `antd-flex.md`：flex 布局用 antd Flex 组件，不手写 `display:flex`
   - `antd-form.md`：antd Form 与占位、多行输入、数字输入、字段说明、标签行操作
   - `antd-list.md`：列表用 `Listy`，禁用已废弃的 `List`
   - `antd-modal.md`：`mask.closable`、框内滚动

@@ -101,12 +101,12 @@ const [form] = Form.useForm<FormValues>();
   className={styles.field}
   name="content"
   label={
-    <span className={styles.label}>
+    <Flex align="center" justify="space-between" className={styles.label}>
       朗读文字
       <span onMouseDown={(event) => event.preventDefault()}>
         <Button type="text" shape="circle" icon={<SettingOutlined />} />
       </span>
-    </span>
+    </Flex>
   }
 >
   <Input.TextArea rows={4} />
@@ -123,11 +123,9 @@ const [form] = Form.useForm<FormValues>();
   display: none;
 }
 
+/* 对齐由 Flex 负责，这里只保留标签行作为 flex 项的伸缩约束。 */
 .label {
-  display: flex;
   flex: 1;
-  align-items: center;
-  justify-content: space-between;
   min-width: 0;
 }
 ```
