@@ -5,7 +5,6 @@
 .sider {
   overflow: hidden;
   background: var(--app-color-bg-layout);
-  border-inline-end: 1px solid var(--app-color-border-secondary);
 }
 
 /* Sider 把内容包在 children 容器里，flex 落在这里才能让菜单区撑开、设置钉底 */
