@@ -136,6 +136,7 @@ tauri-sqlite-skeleton/
 | ------------------------------ | -------------------------------------------------------------------------- |
 | `src/main.tsx`                 | 创建根节点，挂载 `App`，引入全局样式，开启 `StrictMode`                    |
 | `src/App.tsx`                  | 根组件，用 `Providers` 包裹业务页面                                        |
+| `src/components/layout/`       | 应用外壳：左侧栏（品牌 / 菜单 / 设置）+ 右侧固定页头（当前菜单标题）与可滚动内容区 |
 | `src/components/Providers.tsx` | 按序装配：`ThemeProvider` → `ThemedConfigProvider` → `QueryClientProvider` |
 
 ### 6.2 features（功能页，colocation）

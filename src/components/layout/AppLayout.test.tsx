@@ -47,20 +47,22 @@ function renderLayout() {
 }
 
 describe('AppLayout', () => {
-  it('渲染品牌、菜单与设置入口', () => {
+  it('渲染品牌、菜单、当前页标题与设置入口', () => {
     renderLayout();
     expect(screen.getByText('Tauri SQLite 骨架')).toBeInTheDocument();
-    expect(screen.getByText('工作台')).toBeInTheDocument();
-    expect(screen.getByText('示例条目')).toBeInTheDocument();
+    expect(screen.getByRole('menu')).toHaveTextContent('工作台');
+    expect(screen.getByRole('banner')).toHaveTextContent('工作台');
     expect(screen.getByText('设置')).toBeInTheDocument();
   });
 
-  it('点击菜单切换主内容区', async () => {
+  it('点击菜单切换页头标题与主内容区', async () => {
     const user = userEvent.setup();
     renderLayout();
+    expect(screen.getByRole('heading', { level: 4, name: '工作台' })).toBeInTheDocument();
     expect(screen.getByText('工作台内容')).toBeInTheDocument();
     await user.click(screen.getByText('示例条目'));
     expect(await screen.findByText('条目内容')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 4, name: '示例条目' })).toBeInTheDocument();
   });
 
   it('点击设置入口打开弹窗', async () => {

@@ -24,6 +24,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
 });
 
 import OverviewPage from './OverviewPage';
+import { WELCOME_TEXT } from './constants';
 
 function renderPage() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -37,10 +38,10 @@ function renderPage() {
 }
 
 describe('OverviewPage', () => {
-  it('渲染工作台标题、特性卡片与同步卡片', async () => {
+  it('渲染欢迎语、特性卡片与同步卡片', async () => {
     renderPage();
 
-    expect(screen.getByText('工作台')).toBeInTheDocument();
+    expect(screen.getByText(WELCOME_TEXT)).toBeInTheDocument();
     expect(screen.getByText('Rust 后端')).toBeInTheDocument();
     expect(await screen.findByText('数据同步')).toBeInTheDocument();
   });

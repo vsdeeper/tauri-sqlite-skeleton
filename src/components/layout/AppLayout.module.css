@@ -19,8 +19,14 @@
   border-top: 1px solid var(--app-color-border-secondary);
 }
 
-.content {
-  height: 100%;
+.main {
+  min-width: 0;
   overflow: hidden;
+}
+
+.content {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
   background: var(--app-color-bg-base);
 }

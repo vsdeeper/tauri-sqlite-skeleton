@@ -41,8 +41,7 @@ export default function ItemsPage() {
 
   return (
     <div className={styles.page}>
-      <Typography.Title level={4}>示例条目</Typography.Title>
-      <Typography.Paragraph type="secondary">
+      <Typography.Paragraph type="secondary" className={styles.intro}>
         这条链路是骨架的样板：commands → services → db → dto → 前端 api → hook → 页面。
         换成自己的业务时，照同样的分层新增一组文件即可。
       </Typography.Paragraph>
