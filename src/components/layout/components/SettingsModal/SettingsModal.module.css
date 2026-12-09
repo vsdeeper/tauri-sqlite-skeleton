@@ -7,23 +7,6 @@
   padding-inline-end: 16px;
 }
 
-.inset + .inset {
-  margin-top: 20px;
-  padding-top: 16px;
-  border-top: 1px solid var(--app-color-border-secondary);
-}
-
 .description {
   margin: 8px 0 12px;
-}
-
-.statusRow {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-top: 12px;
-}
-
-.statusLabel {
-  color: var(--app-color-text-secondary);
 }

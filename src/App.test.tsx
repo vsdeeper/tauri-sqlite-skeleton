@@ -7,7 +7,6 @@ vi.mock('@/lib/api', async (importOriginal) => {
   return {
     ...actual,
     listItems: vi.fn(async () => []),
-    dbStatus: vi.fn(async () => 'connected'),
     getSyncData: vi.fn(async () => ({ remoteDataDir: '' })),
     getSyncPreview: vi.fn(async () => ({
       remoteDir: '',

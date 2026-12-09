@@ -19,7 +19,6 @@ vi.mock('@/lib/api', async (importOriginal) => {
       prunableSnapshots: [],
       snapshotKeep: 3,
     })),
-    dbStatus: vi.fn(async () => 'connected'),
   };
 });
 
