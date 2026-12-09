@@ -1,5 +1,7 @@
 use chrono::Local;
 
+use crate::error::{AppError, AppResult};
+
 /// 云盘上每类库保留的快照份数
 pub const SNAPSHOT_KEEP: usize = 3;
 
@@ -76,24 +78,25 @@ pub fn prunable(names: &[String], keep: usize) -> Vec<String> {
         .collect()
 }
 
-/// 分配一个在目标目录不存在的快照名；依次尝试分钟、秒、序号
-pub fn allocate_name(exists: impl Fn(&str) -> bool) -> String {
+/// 分配一个在目标目录不存在的快照名；依次尝试分钟、秒、序号。
+/// 名称耗尽属于极端情况，返回错误而不是 panic，避免中断同步任务。
+pub fn allocate_name(exists: impl Fn(&str) -> bool) -> AppResult<String> {
     let minute = snapshot_file_name(false);
     if !exists(&minute) {
-        return minute;
+        return Ok(minute);
     }
     let second = snapshot_file_name(true);
     if !exists(&second) && snapshot_sort_key(&second) > snapshot_sort_key(&minute) {
-        return second;
+        return Ok(second);
     }
     let base = second.strip_suffix(SUFFIX).unwrap_or(&second);
     for serial in 2..100 {
         let candidate = format!("{base}-{serial}{SUFFIX}");
         if !exists(&candidate) {
-            return candidate;
+            return Ok(candidate);
         }
     }
-    panic!("同一秒内快照文件名已用尽");
+    Err(AppError::Sync("同一秒内快照文件名已用尽".to_string()))
 }
 
 #[cfg(test)]
@@ -130,5 +133,11 @@ mod tests {
         );
         let prunable_names = prunable(&names, 3);
         assert_eq!(prunable_names, vec!["app-20261201-1000.db".to_string()]);
+    }
+
+    #[test]
+    fn allocate_name_returns_error_when_exhausted() {
+        let err = allocate_name(|_| true).unwrap_err();
+        assert!(err.to_string().contains("已用尽"));
     }
 }

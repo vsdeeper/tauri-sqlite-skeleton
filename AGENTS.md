@@ -24,38 +24,38 @@ tauri-sqlite-skeleton：Tauri v2 桌面应用骨架，Rust 负责后端能力（
 
 ```
 src/                      前端源码
-  features/               按功能组织，页面与 hooks colocation
-  components/             跨功能共享组件（theme、Providers）
+  features/               功能页：一个页面模块一个目录（overview / items），页面与 hooks、页面私有组件 colocation
+  components/             跨功能共享组件（theme、Providers、布局外壳）
   lib/
     api/                  类型化 IPC 封装；bindings/ 为 ts-rs 生成，禁止手改
     query/                TanStack Query Client
-    theme/                主题 token 与组件定制入口
+    design-tokens/        主题 token 与组件定制入口
     store/                tauri-plugin-store 封装
 src-tauri/src/            Rust 后端源码
   commands/               Tauri 命令，仅做参数接收与转发
-  services/               领域服务，业务编排与校验
+  services/               领域服务：业务编排与校验；sync/ 为同步编排（push/pull/镜像/快照）
   db/                     连接管理、连接池、实体与仓储
-  dto/                    跨 IPC 边界 DTO，与 DB 实体解耦
-  sync/                   数据同步模块（sync.json、目录镜像、快照、push/pull）
+  dto/                    跨 IPC 边界 DTO，与 DB 实体解耦（item / sync / health）
   http/                   reqwest 客户端封装
   error/ state/           统一错误、托管状态
 ```
 
 ## 分层与依赖规则
 
-- 后端单向依赖：`commands → services → db`，命令层不得直接写 SQL 或跨层调用。
+- 后端单向依赖：`commands → services → db`，命令层不得直接写 SQL 或跨层调用；文件同步这类编排同样属于 services（`services/sync/`），不新增与 `db` 平级的顶层。
 - 前端组件不得裸调 `invoke`，一律经 `src/lib/api` 的类型化封装。
-- 路径别名：`@` 指向 `src`（tsconfig、vite、vitest 三处同步）。
+- 路径别名：`@` 指向 `src`，唯一来源是 `vite.shared.ts`；`tsconfig.app.json` 的 paths 需同步。
 - 禁止循环依赖，由 Oxlint `import/no-cycle` 强制。
-- DB 实体不直接跨 IPC 返回，必须经 `dto` 层映射。
-- 禁止跨功能 import 对方私有实现；横切内核（lib、components）不依赖具体功能。
+- DB 实体不直接跨 IPC 返回，必须经 `dto` 层映射；`dto` 只依赖 serde/ts-rs，映射逻辑放 service。
+- `features` 定义为功能页：页面级模块放 `features/<page>/`，页面私有组件与 hook 随页面就近放置；跨页复用才上提到 `components`/`lib`。
+- 横切内核（`lib`、`components`）不得依赖 `features`，也不得在功能之间横向 import；由 Oxlint `no-restricted-imports` 强制。
 
 ## 代码组织约定
 
 - 一个公开组件一个目录（PascalCase），测试、样式、子文件就近 colocation；仅单文件且无样式时可平铺。
 - 带样式的组件统一走「三件套」目录：`Xxx/Xxx.tsx`（实现）、`Xxx/Xxx.module.css`（私有样式）、`Xxx/index.ts`（桶导出）。
 - 模块根组件直接放模块根目录、与模块级 `index.ts` 同级，不再额外套一层文件夹；`components/` 下平级子组件各自文件夹化。
-- 样式统一用 CSS Modules（`*.module.css`，Vite 原生支持），组件内 `import styles from './Xxx.module.css'` 引用；`global.css` 只保留全局 reset、`--app-*` 变量与通用骨架类。
+- 样式统一用 CSS Modules（`*.module.css`，Vite 原生支持），组件内 `import styles from './Xxx.module.css'` 引用；`global.css` 只保留全局 reset 与 `--app-*` 变量，页面骨架样式放各自模块。
 - 主文件不内联子组件、常量或 Hook，分别拆到子目录、`constants.ts`、`hooks/`。
 - `types` 与 `constants` 分离：类型只放 types，运行时值放 constants。
 - Hook 以 `useXxx` 命名，按「就近上提」定落点，不为空目录占位。
@@ -108,16 +108,16 @@ cargo test               # 同时生成 ts-rs 绑定到 src/lib/api/bindings
 
 ## 数据同步
 
-- 同步只在工作台「数据同步」卡片触发，经 IPC 命令（`sync_push` / `sync_pull`）调用后端，不再有独立 CLI；数据目录解析与主应用共用 `db::paths::resolve_paths`。
-- 同步数据统一存放在应用数据根目录的 `sync.json`（结构 `sync::data::SyncData`）：云盘目录 `remoteDataDir` + 最近一次同步的方向、结果、时间、快照名与错误信息；旧 `local-config.json` 首次读取时自动迁移并删除。
-- 同步覆盖整个数据目录：非受管文件与子目录递归镜像（目标多余项删除）；主库与 `sync.json` 为受管文件，镜像时两侧跳过，分别走快照与状态写入。
-- push 先 `checkpoint` 把 WAL 合回主库，再镜像文件并把主库复制为带时间戳快照 `app-YYYYMMDD-HHmm.db`（不覆盖、冲突带秒/序号），云盘只保留最近 3 份。
-- pull 先关闭连接池释放 Windows 文件占用，镜像后取最新快照（无快照回退 legacy `app.db`），先写 `.partial` 再 rename 替换本地库，最后确保重连；该操作覆盖本机、不可撤销，前端用 Popconfirm 危险确认。
-- 成功与失败都写回 `sync.json`，失败再把原错误返回前端提示。
+- 同步只在工作台「数据同步」卡片触发，经 IPC 命令（`sync_push` / `sync_pull` / `sync_preview`）调用后端；数据目录解析与主应用共用 `db::paths::resolve_paths`，同步编排在 `services::sync`。
+- 同步数据统一存放在应用数据根目录的 `sync.json`（持久化结构 `services::sync::data::SyncData`，跨 IPC 用 `dto::sync::SyncDataDto`）：云盘目录 `remoteDataDir` + 最近一次同步的方向、结果、时间、快照名、schema 版本与错误信息；旧 `local-config.json` 在启动时自动迁移并删除，`sync.json` 用临时文件 + rename 原子写。
+- 同步覆盖整个数据目录：非受管文件与子目录递归镜像（目标多余项删除）；主库、`sync.json`、`settings.json`（本机 UI 偏好）、`app.db.bak`、`app.db.partial`、快照及其副档为受管项，镜像时两侧跳过。
+- push 先 `checkpoint` 把 WAL 合回主库，再镜像文件并把主库复制为带时间戳快照 `app-YYYYMMDD-HHmm.db`（不覆盖、冲突带秒/序号），云盘只保留最近 3 份；成功时记录本次 schema 版本（`_sqlx_migrations` 最大版本）。
+- pull 先做 schema 护栏（云端版本高于本机直接拒绝），把本机库备份为 `app.db.bak`，再关闭连接池释放 Windows 文件占用，镜像后取最新快照（无快照回退 legacy `app.db`），先写 `.partial` 再 rename 替换本地库，最后确保重连；失败信息带备份路径，可手工回滚。
+- 成功与失败都写回 `sync.json`，失败再把原错误返回前端提示；push/pull 由 `AppState.sync_guard` 串行化，避免关池与换库被并发触发。
 
 ## 共享类型
 
-- Rust DTO 用 `ts-rs` 生成 TS 类型，`cargo test` 时写入 `src/lib/api/bindings/`。
+- Rust DTO 用 `ts-rs` 生成 TS 类型，`cargo test` 时写入 `src/lib/api/bindings/`；枚举也必须在 `#[ts(export_to = ...)]` 指向同一目录，禁止再生成 `src-tauri/bindings/`。
 - 生成目录已被 Prettier/Oxlint 忽略；CI 会校验绑定无漂移，改 DTO 后必须重新生成并提交。
 
 ## 提交约定

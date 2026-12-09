@@ -6,7 +6,20 @@ vi.mock('@tauri-apps/api/core', () => ({
   invoke: (...args: unknown[]) => invokeMock(...args),
 }));
 
-import { call, Command } from './ipc';
+// 直接以文本引入后端注册表，避免测试依赖 Node fs，也避免前后端命令名各写一份
+import libRs from '../../../src-tauri/src/lib.rs?raw';
+import { call, Command, toErrorMessage } from './ipc';
+
+/** 从 generate_handler! 中提取后端命令名 */
+function backendCommands(source: string): string[] {
+  const start = source.indexOf('generate_handler![');
+  const end = source.indexOf(']', start);
+  return source
+    .slice(start + 'generate_handler!['.length, end)
+    .split(',')
+    .map((name) => name.trim())
+    .filter(Boolean);
+}
 
 describe('ipc', () => {
   beforeEach(() => {
@@ -14,14 +27,26 @@ describe('ipc', () => {
   });
 
   it('转发命令名与参数', async () => {
-    invokeMock.mockResolvedValueOnce('ok');
-    await expect(call<string>(Command.HealthCheck)).resolves.toBe('ok');
-    expect(invokeMock).toHaveBeenCalledWith('health_check', undefined);
+    invokeMock.mockResolvedValueOnce('connected');
+    await expect(call<string>(Command.DbStatus)).resolves.toBe('connected');
+    expect(invokeMock).toHaveBeenCalledWith('db_status', undefined);
   });
 
-  it('命令名登记表与后端保持一致', () => {
-    expect(Command.ListItems).toBe('list_items');
-    expect(Command.CreateItem).toBe('create_item');
-    expect(Command.DeleteItem).toBe('delete_item');
+  it('命令名登记表与后端 generate_handler! 完全一致', () => {
+    expect(new Set(backendCommands(libRs))).toEqual(new Set(Object.values(Command)));
+  });
+
+  it('把后端的 { code, message } 归一为可读错误', async () => {
+    invokeMock.mockRejectedValueOnce({
+      code: 'sync',
+      message: '同步错误: 云盘目录不存在',
+    });
+    await expect(call(Command.SyncPush)).rejects.toThrow('云盘目录不存在');
+  });
+
+  it('兼容字符串错误与 Error 实例', () => {
+    expect(toErrorMessage('直接字符串')).toBe('直接字符串');
+    expect(toErrorMessage(new Error('实例错误'))).toBe('实例错误');
+    expect(toErrorMessage({ code: 'sync' })).toBe('[object Object]');
   });
 });

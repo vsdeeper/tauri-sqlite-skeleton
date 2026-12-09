@@ -1,16 +1,21 @@
 import { useState } from 'react';
-import { Button, Input, Space, Table, Typography } from 'antd';
-import { useCreateItem, useItems } from './hooks/use-items';
+import { App, Button, Input, Popconfirm, Space, Table, Typography } from 'antd';
+import dayjs from 'dayjs';
+import { toErrorMessage } from '@/lib/api';
+import { useCreateItem, useDeleteItem, useItems } from './hooks/use-items';
+import styles from './ItemsPage.module.css';
 
 /**
  * 示例页面：一条纵向链路的最小跑通样板
  * 命令层 → 服务层 → 仓储层 → DTO → 前端 api → hook → 页面
  */
 export default function ItemsPage() {
+  const { message } = App.useApp();
   const [name, setName] = useState('');
   const [note, setNote] = useState('');
   const { data, isLoading, isError } = useItems();
   const create = useCreateItem();
+  const remove = useDeleteItem();
 
   const handleAdd = () => {
     const trimmed = name.trim();
@@ -22,12 +27,20 @@ export default function ItemsPage() {
           setName('');
           setNote('');
         },
+        onError: (error) => message.error(toErrorMessage(error)),
       },
     );
   };
 
+  const handleDelete = (id: string) => {
+    remove.mutate(id, {
+      onSuccess: () => message.success('已删除'),
+      onError: (error) => message.error(toErrorMessage(error)),
+    });
+  };
+
   return (
-    <div className="page">
+    <div className={styles.page}>
       <Typography.Title level={4}>示例条目</Typography.Title>
       <Typography.Paragraph type="secondary">
         这条链路是骨架的样板：commands → services → db → dto → 前端 api → hook → 页面。
@@ -51,7 +64,29 @@ export default function ItemsPage() {
         columns={[
           { title: '名称', dataIndex: 'name' },
           { title: '备注', dataIndex: 'note', render: (value: string) => value || '-' },
-          { title: '创建时间', dataIndex: 'createdAt', width: 240 },
+          {
+            title: '创建时间',
+            dataIndex: 'createdAt',
+            width: 200,
+            render: (value: string) => dayjs(value).format('YYYY-MM-DD HH:mm'),
+          },
+          {
+            title: '操作',
+            dataIndex: 'id',
+            width: 100,
+            render: (id: string) => (
+              <Popconfirm
+                title="删除这条记录？"
+                okText="确认删除"
+                cancelText="取消"
+                onConfirm={() => handleDelete(id)}
+              >
+                <Button type="link" size="small" danger loading={remove.isPending}>
+                  删除
+                </Button>
+              </Popconfirm>
+            ),
+          },
         ]}
       />
     </div>

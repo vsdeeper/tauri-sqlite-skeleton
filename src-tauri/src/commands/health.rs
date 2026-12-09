@@ -1,21 +1,16 @@
 use tauri::State;
 
+use crate::dto::health::DbStatusDto;
 use crate::error::AppResult;
 use crate::state::AppState;
 
-/// 健康检查：确认 IPC 命令通道可用
-#[tauri::command]
-pub async fn health_check() -> AppResult<String> {
-    Ok("ok".to_string())
-}
-
 /// 数据库连接状态：connected / unavailable
 #[tauri::command]
-pub async fn db_status(state: State<'_, AppState>) -> AppResult<String> {
+pub async fn db_status(state: State<'_, AppState>) -> AppResult<DbStatusDto> {
     let status = if state.db.is_connected().await {
-        "connected"
+        DbStatusDto::Connected
     } else {
-        "unavailable"
+        DbStatusDto::Unavailable
     };
-    Ok(status.to_string())
+    Ok(status)
 }

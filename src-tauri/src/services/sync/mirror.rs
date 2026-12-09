@@ -2,31 +2,37 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
-use crate::db::paths::{DB_FILE_NAME, SYNC_FILE_NAME};
+use crate::db::paths::{
+    DB_BACKUP_FILE_NAME, DB_FILE_NAME, DB_PARTIAL_FILE_NAME, SETTINGS_FILE_NAME, SYNC_FILE_NAME,
+};
 
 use super::snapshot;
 
 /// 把数据目录 `src` 镜像到 `dest`：递归复制非受管条目，并删除 `dest` 上多余的非受管条目。
-/// 受管文件（主库、同步数据、库快照及其副档）由各自逻辑单独处理，这里两侧都不碰。
+/// 受管文件（主库、同步数据、备份、本机设置、库快照及其副档）由各自逻辑单独处理，这里两侧都不碰。
 pub fn mirror(src: &Path, dest: &Path) -> io::Result<()> {
     fs::create_dir_all(dest)?;
     copy_recursive(src, dest, true)?;
     remove_extra(src, dest, true)
 }
 
-/// 根目录下由同步逻辑单独管理的条目名：主库及其 WAL 副档、同步数据、库快照及其副档。
+/// 根目录下由同步逻辑单独管理的条目名：主库及其副档、备份、同步数据、本机设置、库快照及其副档。
 fn is_managed_entry(name: &str) -> bool {
     if name == DB_FILE_NAME
+        || name == SETTINGS_FILE_NAME
         || name == SYNC_FILE_NAME
+        || name == DB_BACKUP_FILE_NAME
+        || name == DB_PARTIAL_FILE_NAME
         || name == format!("{DB_FILE_NAME}-wal")
         || name == format!("{DB_FILE_NAME}-shm")
+        || name == format!("{SYNC_FILE_NAME}.tmp")
     {
         return true;
     }
     if snapshot::snapshot_sort_key(name).is_some() {
         return true;
     }
-    // 库快照的 WAL 副档：去掉副档后缀后是合法快照名
+    // 库快照与快照的 WAL 副档：去掉副档后缀后是合法快照名
     ["-wal", "-shm"].iter().any(|suffix| {
         name.strip_suffix(*suffix)
             .is_some_and(|base| snapshot::snapshot_sort_key(base).is_some())
@@ -63,7 +69,9 @@ fn remove_extra(src: &Path, dest: &Path, root: bool) -> io::Result<()> {
         }
         let from_path = src.join(&name);
         let to_path = entry.path();
-        if !from_path.exists() {
+        // symlink_metadata 不 follow reparse point，避免云盘占位符触发网络访问
+        let exists = fs::symlink_metadata(&from_path).is_ok();
+        if !exists {
             if entry.file_type()?.is_dir() {
                 fs::remove_dir_all(&to_path)?;
             } else {
@@ -87,7 +95,11 @@ mod tests {
         assert!(is_managed_entry("app.db"));
         assert!(is_managed_entry("app.db-wal"));
         assert!(is_managed_entry("app.db-shm"));
+        assert!(is_managed_entry("app.db.bak"));
+        assert!(is_managed_entry("app.db.partial"));
         assert!(is_managed_entry("sync.json"));
+        assert!(is_managed_entry("sync.json.tmp"));
+        assert!(is_managed_entry("settings.json"));
         assert!(is_managed_entry("app-20261205-1930.db"));
         assert!(is_managed_entry("app-20261205-193045.db"));
         assert!(is_managed_entry("app-20261205-1930.db-wal"));
@@ -107,17 +119,25 @@ mod tests {
         fs::create_dir_all(src.join("sub")).unwrap();
         fs::write(src.join("sub").join("b.txt"), b"b").unwrap();
         fs::write(src.join("app.db"), b"src-db").unwrap();
+        fs::write(src.join("settings.json"), b"{}").unwrap();
+        fs::write(src.join("app.db.bak"), b"bak").unwrap();
 
         fs::write(dest.join("old.txt"), b"old").unwrap();
         fs::write(dest.join("app.db"), b"dest-db").unwrap();
+        fs::write(dest.join("settings.json"), b"{\"theme\":\"dark\"}").unwrap();
 
         mirror(&src, &dest).unwrap();
 
         assert_eq!(fs::read(dest.join("a.txt")).unwrap(), b"a");
         assert_eq!(fs::read(dest.join("sub").join("b.txt")).unwrap(), b"b");
         assert!(!dest.join("old.txt").exists());
-        // 受管库不被镜像覆盖，保留 dest 原有内容
+        // 受管文件不被镜像覆盖
         assert_eq!(fs::read(dest.join("app.db")).unwrap(), b"dest-db");
+        assert_eq!(
+            fs::read(dest.join("settings.json")).unwrap(),
+            b"{\"theme\":\"dark\"}"
+        );
+        assert!(!dest.join("app.db.bak").exists());
 
         fs::remove_dir_all(&src).unwrap();
         fs::remove_dir_all(&dest).unwrap();

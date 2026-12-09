@@ -1,6 +1,6 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
-import { fileURLToPath, URL } from 'node:url';
+import { alias } from './vite.shared.ts';
 
 // Tauri 移动端开发时通过 TAURI_DEV_HOST 传入主机地址
 const host = process.env.TAURI_DEV_HOST;
@@ -9,9 +9,7 @@ const host = process.env.TAURI_DEV_HOST;
 export default defineConfig({
   plugins: [react()],
   resolve: {
-    alias: {
-      '@': fileURLToPath(new URL('./src', import.meta.url)),
-    },
+    alias,
   },
   // 避免 Vite 覆盖 Rust 的报错信息
   clearScreen: false,

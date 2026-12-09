@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { App, ConfigProvider } from 'antd';
 import zhCN from 'antd/locale/zh_CN';
-import { appTheme, darkTheme } from '@/lib/theme';
+import { appTheme, darkTheme } from '@/lib/design-tokens';
 import { useThemeMode } from './theme-context';
 
 /**

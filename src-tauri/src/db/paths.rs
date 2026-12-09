@@ -4,10 +4,16 @@ use crate::error::{AppError, AppResult};
 
 /// 主库文件名
 pub const DB_FILE_NAME: &str = "app.db";
+/// pull 换库前的本地库备份，回滚用
+pub const DB_BACKUP_FILE_NAME: &str = "app.db.bak";
+/// pull 换库时的临时文件
+pub const DB_PARTIAL_FILE_NAME: &str = "app.db.partial";
 /// 同步数据文件名（云盘目录配置 + 最近同步状态）
 pub const SYNC_FILE_NAME: &str = "sync.json";
 /// 旧版本机配置文件名，仅用于一次性迁移
 pub const LEGACY_CONFIG_FILE_NAME: &str = "local-config.json";
+/// 前端设置文件名（plugin-store），属于本机偏好，不参与同步
+pub const SETTINGS_FILE_NAME: &str = "settings.json";
 
 /// 数据库目标：文件库或内存库（测试用）
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -35,32 +41,26 @@ pub struct ResolvedPaths {
 }
 
 /// 解析数据目录，优先级：
-/// 1. `DATABASE_URL`：直接指定库文件（含 `sqlite::memory:`）
-/// 2. 默认直接用基础目录，库文件与同步数据均放在 identifier 根目录
+/// 1. `DATABASE_URL`：只覆盖库文件位置（含 `sqlite::memory:`），数据目录不变；
+/// 2. 默认：`<应用数据目录>/app.db`，同步数据与本机设置都放在应用数据目录根下。
+///
+/// 数据目录不跟随库文件走，避免一个环境变量把任意目录纳入镜像与删除范围。
 pub fn resolve_paths(base_dir: &Path) -> AppResult<ResolvedPaths> {
-    let sync_path = base_dir.join(SYNC_FILE_NAME);
+    resolve_with_database_url(base_dir, std::env::var("DATABASE_URL").ok().as_deref())
+}
 
-    if let Ok(url) = std::env::var("DATABASE_URL") {
-        let target = parse_database_url(url.trim())?;
-        let data_dir = match &target {
-            DbTarget::File(path) => path
-                .parent()
-                .map(Path::to_path_buf)
-                .unwrap_or_else(|| base_dir.to_path_buf()),
-            DbTarget::Memory => base_dir.to_path_buf(),
-        };
-        return Ok(ResolvedPaths {
-            data_dir,
-            target,
-            sync_path,
-            legacy_config_path: base_dir.join(LEGACY_CONFIG_FILE_NAME),
-        });
-    }
-
+fn resolve_with_database_url(
+    base_dir: &Path,
+    database_url: Option<&str>,
+) -> AppResult<ResolvedPaths> {
+    let target = match database_url {
+        Some(url) => parse_database_url(url.trim())?,
+        None => DbTarget::File(base_dir.join(DB_FILE_NAME)),
+    };
     Ok(ResolvedPaths {
-        target: DbTarget::File(base_dir.join(DB_FILE_NAME)),
-        sync_path,
         data_dir: base_dir.to_path_buf(),
+        target,
+        sync_path: base_dir.join(SYNC_FILE_NAME),
         legacy_config_path: base_dir.join(LEGACY_CONFIG_FILE_NAME),
     })
 }
@@ -106,5 +106,29 @@ mod tests {
     fn strips_sqlite_scheme_and_query() {
         let target = parse_database_url("sqlite:///tmp/app.db?mode=rwc").unwrap();
         assert_eq!(target, DbTarget::File(PathBuf::from("/tmp/app.db")));
+    }
+
+    #[test]
+    fn database_url_only_overrides_db_file() {
+        let base = PathBuf::from("C:/data/app");
+        let paths = resolve_with_database_url(&base, Some("C:/other/place/x.db")).unwrap();
+
+        assert_eq!(
+            paths.target,
+            DbTarget::File(PathBuf::from("C:/other/place/x.db"))
+        );
+        // 数据目录与同步文件仍固定在应用数据目录
+        assert_eq!(paths.data_dir, base);
+        assert_eq!(paths.sync_path, base.join(SYNC_FILE_NAME));
+        assert_eq!(paths.legacy_config_path, base.join(LEGACY_CONFIG_FILE_NAME));
+    }
+
+    #[test]
+    fn defaults_to_app_data_dir() {
+        let base = PathBuf::from("C:/data/app");
+        let paths = resolve_with_database_url(&base, None).unwrap();
+
+        assert_eq!(paths.target, DbTarget::File(base.join(DB_FILE_NAME)));
+        assert_eq!(paths.data_dir, base);
     }
 }

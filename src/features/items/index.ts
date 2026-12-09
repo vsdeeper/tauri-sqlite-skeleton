@@ -1,2 +1,2 @@
-export { default } from './ItemsPage';
-export { useCreateItem, useItems, itemsQueryKey } from './hooks/use-items';
+export { default as ItemsPage } from './ItemsPage';
+export { itemsQueryKey, useCreateItem, useDeleteItem, useItems } from './hooks/use-items';

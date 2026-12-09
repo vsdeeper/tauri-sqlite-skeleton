@@ -3,10 +3,10 @@ use uuid::Uuid;
 use super::models::{Item, NewItem};
 use super::DbPool;
 
-/// 查询全部条目，按创建时间倒序
+/// 查询全部条目，按创建时间倒序；同一秒内用 rowid 兜底，保证顺序稳定
 pub async fn list_items(pool: &DbPool) -> Result<Vec<Item>, sqlx::Error> {
     sqlx::query_as::<_, Item>(
-        "SELECT id, name, note, created_at FROM items ORDER BY created_at DESC",
+        "SELECT id, name, note, created_at FROM items ORDER BY created_at DESC, rowid DESC",
     )
     .fetch_all(pool)
     .await

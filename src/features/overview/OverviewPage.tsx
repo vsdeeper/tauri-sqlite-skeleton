@@ -1,12 +1,12 @@
 import { Typography } from 'antd';
-import FeatureCards from '../FeatureCards';
-import StatsRow from '../StatsRow';
-import SyncStatusCard from '../SyncStatusCard';
-import WelcomeBanner from '../WelcomeBanner';
-import { WELCOME_TEXT } from '../../constants';
+import FeatureCards from './components/FeatureCards';
+import StatsRow from './components/StatsRow';
+import SyncStatusCard from './components/SyncStatusCard';
+import WelcomeBanner from './components/WelcomeBanner';
+import { WELCOME_TEXT } from './constants';
 import styles from './OverviewPage.module.css';
 
-/** 工作台首页：标题区 + 特性卡片 + 统计 + 横幅 */
+/** 工作台首页：标题区 + 特性卡片 + 统计 + 同步 + 横幅 */
 export default function OverviewPage() {
   return (
     <div className={styles.page}>

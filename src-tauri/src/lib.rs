@@ -5,9 +5,8 @@ pub mod error;
 pub mod http;
 pub mod services;
 pub mod state;
-pub mod sync;
 
-use commands::health::{db_status, health_check};
+use commands::health::db_status;
 use commands::items::{create_item, delete_item, list_items};
 use commands::sync::{get_sync_data, set_sync_config, sync_preview, sync_pull, sync_push};
 use db::manager::DbManager;
@@ -15,19 +14,36 @@ use db::paths::resolve_paths;
 use reqwest::Client;
 use state::AppState;
 use tauri::Manager;
+use tracing_subscriber::layer::SubscriberExt;
+use tracing_subscriber::util::SubscriberInitExt;
+use tracing_subscriber::{fmt, EnvFilter};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    if let Err(err) = tracing_subscriber::fmt().try_init() {
-        eprintln!("日志初始化被跳过: {err}");
-    }
+    let builder = tauri::Builder::default();
 
-    tauri::Builder::default()
+    // 单实例必须是第一个注册的插件；否则双开时两个进程各持连接池，并同时操作同一批同步文件
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+        if let Some(window) = app.get_webview_window("main") {
+            let _ = window.unminimize();
+            let _ = window.set_focus();
+        }
+    }));
+
+    builder
         .plugin(tauri_plugin_store::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
+            init_logging(app);
+
             let base_dir = app.path().app_data_dir()?;
             let resolved = resolve_paths(&base_dir)?;
+            // sync.json 的创建与旧配置迁移放到启动阶段，读接口因此保持纯读
+            if let Err(err) = services::sync::ensure_initialized(&resolved) {
+                tracing::warn!("同步配置初始化失败: {err}");
+            }
+
             let db = DbManager::new(resolved.target.clone());
 
             let http = http::client::build_http_client().unwrap_or_else(|err| {
@@ -49,7 +65,6 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            health_check,
             db_status,
             list_items,
             create_item,
@@ -62,4 +77,40 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+/// 日志同时写文件与 stdout：release 下 Windows 没有控制台，只有文件日志能用于排障
+fn init_logging(app: &tauri::App) {
+    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
+
+    let Ok(dir) = app.path().app_log_dir() else {
+        tracing_subscriber::registry()
+            .with(filter)
+            .with(fmt::layer())
+            .try_init()
+            .ok();
+        return;
+    };
+
+    if let Err(err) = std::fs::create_dir_all(&dir) {
+        tracing_subscriber::registry()
+            .with(filter)
+            .with(fmt::layer())
+            .try_init()
+            .ok();
+        tracing::warn!("创建日志目录 {} 失败: {err}", dir.display());
+        return;
+    }
+
+    let file_appender = tracing_appender::rolling::daily(&dir, "app.log");
+    let (writer, guard) = tracing_appender::non_blocking(file_appender);
+    // guard 必须活到进程结束，否则后台写线程会被立即回收
+    std::mem::forget(guard);
+
+    tracing_subscriber::registry()
+        .with(filter)
+        .with(fmt::layer().with_writer(writer).with_ansi(false))
+        .with(fmt::layer())
+        .try_init()
+        .ok();
 }

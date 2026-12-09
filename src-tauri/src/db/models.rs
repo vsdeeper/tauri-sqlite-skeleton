@@ -1,11 +1,10 @@
 use chrono::{DateTime, Utc};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use sqlx::FromRow;
 use uuid::Uuid;
 
-/// items 表对应模型；camelCase 供前端，FromRow 按列名映射
-#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
-#[serde(rename_all = "camelCase")]
+/// items 表对应模型；实体不跨 IPC，映射到 dto 后再返回前端
+#[derive(Debug, Clone, FromRow)]
 pub struct Item {
     pub id: Uuid,
     pub name: String,

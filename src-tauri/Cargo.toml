@@ -41,7 +41,11 @@ chrono = { version = "0.4", features = ["serde"] }
 thiserror = "2"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+# 日志落文件：release 下 Windows 没有控制台，stdout 日志会丢失
+tracing-appender = "0.2"
 ts-rs = { version = "10.1.0", features = ["chrono-impl"] }
+# 桌面端单实例：双开会同时操作同一份库与同步目录
+tauri-plugin-single-instance = "2"
 
 [features]
 # 生产构建使用，DO NOT REMOVE

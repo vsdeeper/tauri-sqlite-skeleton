@@ -43,6 +43,10 @@
   margin: 4px 0 12px;
 }
 
+.hint {
+  margin: 0 0 12px;
+}
+
 .actions {
   display: flex;
   gap: 12px;

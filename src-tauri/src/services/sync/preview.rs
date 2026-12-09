@@ -2,35 +2,14 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, Utc};
-use serde::Serialize;
-use ts_rs::TS;
 
 use crate::db::paths::{ResolvedPaths, DB_FILE_NAME};
+use crate::dto::sync::SyncPreviewDto;
 use crate::error::AppResult;
 
 use super::data::SyncData;
+use super::engine::read_dir_names;
 use super::snapshot;
-
-/// 同步确认弹窗的预览数据：云盘实况 + 本次操作影响，只读不写任何文件
-#[derive(Debug, Clone, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export, export_to = "../../src/lib/api/bindings/SyncPreviewDto.ts")]
-pub struct SyncPreviewDto {
-    pub remote_dir: String,
-    pub remote_dir_exists: bool,
-    /// 本地库最后修改时间，取主库与 WAL 文件修改时间的较大值
-    #[ts(optional)]
-    pub local_db_modified: Option<DateTime<Utc>>,
-    /// 云盘快照，按时间升序（旧 → 新）
-    pub snapshots: Vec<String>,
-    /// 云盘最新快照，拉取时将使用它
-    pub latest_snapshot: Option<String>,
-    /// 云盘 legacy `app.db` 是否存在，无快照时拉取回退用
-    pub legacy_db_exists: bool,
-    /// 推送后预计被清理的旧快照（推送会新增一份，故按保留份数减一推算）
-    pub prunable_snapshots: Vec<String>,
-    pub snapshot_keep: usize,
-}
 
 /// 读取云盘同步预览：目录缺失时不报错，用标志位返回，由弹窗提示并禁用确认
 pub fn preview(paths: &ResolvedPaths) -> AppResult<SyncPreviewDto> {
@@ -41,11 +20,12 @@ pub fn preview(paths: &ResolvedPaths) -> AppResult<SyncPreviewDto> {
 
     let mut snapshots = Vec::new();
     let mut latest_snapshot = None;
+    let mut latest_snapshot_modified = None;
     let mut legacy_db_exists = false;
     let mut prunable_snapshots = Vec::new();
 
     if remote_dir_exists {
-        let names = super::engine::read_dir_names(&remote_dir);
+        let names = read_dir_names(&remote_dir);
 
         snapshots = names
             .iter()
@@ -59,6 +39,9 @@ pub fn preview(paths: &ResolvedPaths) -> AppResult<SyncPreviewDto> {
         });
 
         latest_snapshot = snapshot::pick_latest(&names);
+        latest_snapshot_modified = latest_snapshot
+            .as_ref()
+            .and_then(|name| modified_time(&remote_dir.join(name)));
         // symlink_metadata 不 follow reparse point，避免云盘占位符触发网络访问
         legacy_db_exists = remote_dir
             .join(DB_FILE_NAME)
@@ -74,6 +57,7 @@ pub fn preview(paths: &ResolvedPaths) -> AppResult<SyncPreviewDto> {
         local_db_modified,
         snapshots,
         latest_snapshot,
+        latest_snapshot_modified,
         legacy_db_exists,
         prunable_snapshots,
         snapshot_keep: snapshot::SNAPSHOT_KEEP,
@@ -86,9 +70,17 @@ fn local_db_modified(local_db: &Path) -> Option<DateTime<Utc>> {
     let wal = PathBuf::from(format!("{}-wal", local_db.to_string_lossy()));
     [local_db, wal.as_path()]
         .iter()
-        .filter_map(|path| fs::metadata(path).ok()?.modified().ok())
-        .map(DateTime::<Utc>::from)
+        .filter_map(|path| modified_time(path))
         .max()
+}
+
+/// 不 follow reparse point 地读取 mtime
+fn modified_time(path: &Path) -> Option<DateTime<Utc>> {
+    fs::symlink_metadata(path)
+        .ok()?
+        .modified()
+        .ok()
+        .map(DateTime::<Utc>::from)
 }
 
 #[cfg(test)]
@@ -188,6 +180,7 @@ mod tests {
             dto.latest_snapshot,
             Some("app-20261205-1000.db".to_string())
         );
+        assert!(dto.latest_snapshot_modified.is_some());
         assert_eq!(dto.snapshot_keep, 3);
 
         std::fs::remove_dir_all(&base).unwrap();
@@ -228,6 +221,7 @@ mod tests {
 
         assert!(dto.legacy_db_exists);
         assert_eq!(dto.latest_snapshot, None);
+        assert_eq!(dto.latest_snapshot_modified, None);
 
         std::fs::remove_dir_all(&base).unwrap();
     }

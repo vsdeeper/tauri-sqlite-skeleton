@@ -25,21 +25,22 @@ pnpm dev:web          # 只跑前端，用假数据调试布局时更方便
 ## 目录结构
 
 ```
-src/                      前端源码
-  features/items/         按功能组织：页面 + hooks 就近放置（换成自己的业务目录）
-  components/             跨功能共享组件（Providers、theme）
+src/
+  features/               功能页：一个页面模块一个目录
+    overview/             工作台页 + 私有卡片（含数据同步卡片及其 hooks）
+    items/                示例页：页面 + hooks 就近放置（换成自己的业务目录）
+  components/             跨功能共享组件（Providers、theme、layout 外壳）
   lib/
     api/                  类型化 IPC 封装；bindings/ 由 ts-rs 生成，禁止手改
     query/                TanStack Query Client
-    theme/                主题 token 与组件级定制
+    design-tokens/        主题 token 与组件级定制
     store/                tauri-plugin-store 封装
-  styles/                 全局样式与 CSS 变量
+  styles/                 全局 reset 与 --app-* 变量
 src-tauri/src/            Rust 后端源码
   commands/               Tauri 命令，仅做参数接收与转发
-  services/               领域服务，业务编排与校验
+  services/               领域服务，业务编排与校验；services/sync/ 为同步编排
   db/                     连接管理、连接池、实体模型与仓储
-  dto/                    跨 IPC 边界的 DTO，与 DB 实体解耦
-  sync/                   数据同步模块（sync.json、快照、push/pull）
+  dto/                    跨 IPC 边界的 DTO（item / sync / health），与 DB 实体解耦
   http/                   reqwest 客户端封装
   error/ state/           统一错误、托管状态
   migrations/             SQL 迁移，按序号追加
@@ -59,7 +60,7 @@ src-tauri/src/            Rust 后端源码
 
 4. **IPC 登记表**：`src/lib/api/ipc.ts` 的 `Command` 常量，与 `lib.rs` 的 `generate_handler!` 一一对应。
 
-5. **视觉**：`src/lib/theme/tokens.ts` 改品牌色；CSS 变量前缀 `--app-*` 由 `cssVar.prefix` 决定，如需改成自己的名字，同时改 `src/lib/theme/index.ts` 与 `src/styles/global.css`。
+5. **视觉**：`src/lib/design-tokens/tokens.ts` 改品牌色；CSS 变量前缀 `--app-*` 由 `cssVar.prefix` 决定，如需改成自己的名字，同时改 `src/lib/design-tokens/index.ts` 与 `src/styles/global.css`。
 
 6. **同步数据**：`sync.json` 的 `remoteDataDir` 改成新项目对应的云盘备份目录（也可在工作台同步卡片用目录选择框修改）。
 
@@ -90,17 +91,27 @@ cargo test               # 同时生成 ts-rs 绑定到 src/lib/api/bindings
 
 ## 数据同步
 
-数据同步在工作台「数据同步」卡片内闭环，经 IPC 调用 Rust 同步引擎，路径解析与主应用共用同一套逻辑，同步范围覆盖整个数据目录：
+数据同步在工作台「数据同步」卡片内闭环，经 IPC 调用 Rust 同步服务（`services::sync`），路径解析与主应用共用同一套逻辑，同步范围覆盖整个数据目录：
 
-- 除受管文件外的所有文件与子目录（附件、资产等）做递归镜像，目标侧多余项一并删除；
+- 除受管文件（主库三件套、`app.db.bak`、`app.db.partial`、`sync.json`、`settings.json`、库快照及副档）外的所有文件与子目录做递归镜像，目标侧多余项一并删除；`settings.json` 是本机 UI 偏好，不跨设备同步。
 
-- 主库 `app.db` 单独写成带时间戳快照、保留最近 3 份；同步配置与状态统一记录在 `sync.json`。
+- 主库 `app.db` 单独写成带时间戳快照、保留最近 3 份；同步配置与状态统一记录在 `sync.json`，写入走临时文件 + rename。
 
-- `sync.json` 包含云盘目录 `remoteDataDir` 与最近一次同步状态（方向、结果、时间、快照名、错误信息）；点卡片上的「选择目录」走系统目录框，选完校验后立即生效，旧 `local-config.json` 会自动迁移并删除。
+- `sync.json` 包含云盘目录 `remoteDataDir` 与最近一次同步状态（方向、结果、时间、快照名、错误信息、schema 版本）；点卡片上的「选择目录」走系统目录框，选完校验后立即生效，旧 `local-config.json` 在启动时自动迁移并删除。未配置目录时卡片禁用推送/拉取。
 
-- 「推送到云盘」：checkpoint 合并 WAL + 镜像资产 + 写库快照；「从云盘拉取」：关闭连接池 + 镜像资产 + 取最新快照替换本地库（覆盖本机、不可撤销，需二次确认）。
+- 「推送到云盘」：checkpoint 合并 WAL + 镜像资产 + 写库快照；「从云盘拉取」：schema 护栏 + 备份本机库为 `app.db.bak` + 关闭连接池 + 镜像资产 + 取最新快照替换本地库（覆盖本机、不可撤销，需二次确认，失败信息带备份路径）。
+
+- push/pull 由后端互斥串行化；应用启用单实例，避免两个进程同时操作同一份库与云盘目录；日志写入应用日志目录，release 下也可排障。
 
 完整机制见 [ARCHITECTURE.md](./docs/ARCHITECTURE.md)。
+
+## 可直接删除的示例
+
+以下内容只为演示能力，换成真实业务时可整块删除：
+
+- `src-tauri/src/http/` 与 `AppState.http`：reqwest 客户端示例，当前没有调用点；
+- `src/components/layout/components/PlaceholderPage/`：未建设页面的占位组件；
+- 工作台 `StatsRow` 的统计数字是静态演示值。
 
 ## 约定
 

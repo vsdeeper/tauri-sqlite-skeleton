@@ -1,4 +1,4 @@
-import { Button, Flex, Listy, Modal, Spin, Tag, Tooltip, Typography } from 'antd';
+import { Alert, Button, Flex, Listy, Modal, Spin, Tag, Tooltip, Typography } from 'antd';
 import { QuestionCircleOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import type { SyncPreview } from '@/lib/api';
@@ -11,6 +11,7 @@ import {
   LEGACY_FALLBACK,
   LOCAL_DB_TIME_LABEL,
   PRUNE_TAG,
+  PULL_LOCAL_NEWER_HINT,
   PULL_MODAL_TITLE,
   PULL_STEPS,
   PULL_TARGET_LABEL,
@@ -18,9 +19,11 @@ import {
   PULL_WARNING,
   PUSH_LOCAL_SAFE,
   PUSH_MODAL_TITLE,
+  PUSH_REMOTE_NEWER_HINT,
   PUSH_STEPS,
   PUSH_TEXT,
   REMOTE_DIR_LABEL,
+  REMOTE_SNAPSHOT_TIME_LABEL,
   SNAPSHOT_LIST_LABEL,
   STEPS_LABEL,
 } from '../constants';
@@ -58,6 +61,23 @@ export default function SyncConfirmModal({
     ? DISABLED_REMOTE_MISSING
     : !isPush && !hasPullSource
       ? DISABLED_NO_SOURCE
+      : null;
+
+  // 新旧比较只在两侧时间都已知时给结论，避免误报
+  const remoteNewer =
+    preview?.latestSnapshotModified && preview?.localDbModified
+      ? dayjs(preview.latestSnapshotModified).isAfter(dayjs(preview.localDbModified))
+      : false;
+  const localNewer =
+    preview?.latestSnapshotModified && preview?.localDbModified
+      ? dayjs(preview.latestSnapshotModified).isBefore(dayjs(preview.localDbModified))
+      : false;
+  const conflictHint = isPush
+    ? remoteNewer
+      ? PUSH_REMOTE_NEWER_HINT
+      : null
+    : localNewer
+      ? PULL_LOCAL_NEWER_HINT
       : null;
 
   return (
@@ -109,6 +129,19 @@ export default function SyncConfirmModal({
             : EMPTY_TEXT}
         </Typography.Text>
       </div>
+
+      <div className={styles.row}>
+        <span className={styles.label}>{REMOTE_SNAPSHOT_TIME_LABEL}</span>
+        <Typography.Text className={styles.value}>
+          {preview?.latestSnapshotModified
+            ? dayjs(preview.latestSnapshotModified).format('YYYY-MM-DD HH:mm:ss')
+            : EMPTY_TEXT}
+        </Typography.Text>
+      </div>
+
+      {conflictHint ? (
+        <Alert className={styles.hint} type="warning" showIcon title={conflictHint} />
+      ) : null}
 
       {loading ? (
         <div className={styles.center}>

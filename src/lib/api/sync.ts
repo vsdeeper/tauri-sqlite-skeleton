@@ -1,4 +1,4 @@
-import type { SyncData as SyncDataDto } from './bindings/SyncDataDto';
+import type { SyncDataDto } from './bindings/SyncDataDto';
 import type { SyncPreviewDto } from './bindings/SyncPreviewDto';
 import { call, Command } from './ipc';
 

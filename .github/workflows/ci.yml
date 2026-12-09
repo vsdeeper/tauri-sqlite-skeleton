@@ -26,6 +26,7 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
+      - run: pnpm test:coverage
 
   rust:
     name: Rust fmt/clippy/test
@@ -51,3 +52,15 @@ jobs:
         run: cargo test --all
       - name: 校验共享类型无漂移
         run: git diff --exit-code -- src/lib/api/bindings
+
+  rust-windows:
+    name: Rust 测试（Windows）
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 安装 Rust 工具链
+        uses: dtolnay/rust-toolchain@stable
+      # 文件占用、reparse point、控制台窗口这些行为只在 Windows 才暴露
+      - name: Cargo test
+        working-directory: src-tauri
+        run: cargo test --all

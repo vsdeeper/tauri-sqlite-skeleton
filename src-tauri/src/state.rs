@@ -1,4 +1,5 @@
 use reqwest::Client;
+use tokio::sync::Mutex;
 
 use crate::db::manager::DbManager;
 use crate::db::paths::ResolvedPaths;
@@ -9,10 +10,17 @@ pub struct AppState {
     pub db: DbManager,
     pub http: Client,
     pub resolved: ResolvedPaths,
+    /// 同步闸门：push/pull 会关池与替换库，必须串行执行
+    pub sync_guard: Mutex<()>,
 }
 
 impl AppState {
     pub fn new(db: DbManager, http: Client, resolved: ResolvedPaths) -> Self {
-        Self { db, http, resolved }
+        Self {
+            db,
+            http,
+            resolved,
+            sync_guard: Mutex::new(()),
+        }
     }
 }

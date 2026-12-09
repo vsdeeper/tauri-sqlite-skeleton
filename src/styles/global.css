@@ -63,22 +63,4 @@ body {
   }
 }
 
-/* ===== 页面骨架 ===== */
-.page {
-  height: 100%;
-  padding: 20px 24px;
-  overflow-y: auto;
-}
-
-/* 双列表单/面板布局 */
-.grid-2 {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-}
-
-@media (max-width: 900px) {
-  .grid-2 {
-    grid-template-columns: 1fr;
-  }
-}
+/* ===== 页面骨架由各页面 CSS Modules 维护，这里只保留全局 reset 与变量 ===== */

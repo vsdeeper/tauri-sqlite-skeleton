@@ -6,20 +6,18 @@ import { useState } from 'react';
 import dayjs from 'dayjs';
 import 'dayjs/locale/zh-cn';
 import relativeTime from 'dayjs/plugin/relativeTime';
-import {
-  syncPreviewQueryKey,
-  usePullSync,
-  usePushSync,
-  useSaveSyncConfig,
-  useSyncData,
-  useSyncPreview,
-} from '@/features/sync';
+import { toErrorMessage } from '@/lib/api';
+import { usePullSync, usePushSync, useSaveSyncConfig } from './hooks/use-sync-actions';
+import { useSyncData } from './hooks/use-sync-data';
+import { syncPreviewQueryKey, useSyncPreview } from './hooks/use-sync-preview';
 import {
   CARD_TITLE,
   DIRECTION_TEXT,
   DIR_UPDATED,
   EMPTY_TEXT,
   LAST_SYNC_LABEL,
+  NO_REMOTE_DIR_HINT,
+  NOT_CONFIGURED_TEXT,
   PICK_DIR_TEXT,
   PICK_DIR_UNSUPPORTED,
   PULL_TEXT,
@@ -48,6 +46,7 @@ export default function SyncStatusCard() {
   const preview = useSyncPreview(Boolean(modalDirection));
 
   const data = syncData.data;
+  const remoteConfigured = Boolean(data?.remoteDataDir);
   const hasLastSync = Boolean(data?.lastDirection && data?.lastStatus);
   const submitting = push.isPending || pull.isPending;
 
@@ -62,14 +61,14 @@ export default function SyncStatusCard() {
       if (typeof picked !== 'string') return;
       saveConfig.mutate(picked, {
         onSuccess: () => message.success(DIR_UPDATED),
-        onError: (error) => message.error(String(error)),
+        onError: (error) => message.error(toErrorMessage(error)),
       });
     } catch {
       message.error(PICK_DIR_UNSUPPORTED);
     }
   };
 
-  const notifyError = (error: unknown) => message.error(String(error));
+  const notifyError = (error: unknown) => message.error(toErrorMessage(error));
 
   const closeModal = () => {
     if (!submitting) setModalDirection(null);
@@ -102,12 +101,18 @@ export default function SyncStatusCard() {
         <div className={styles.row}>
           <span className={styles.label}>{REMOTE_DIR_LABEL}</span>
           <Typography.Text className={styles.value} ellipsis={{ tooltip: data?.remoteDataDir }}>
-            {data?.remoteDataDir}
+            {data?.remoteDataDir || NOT_CONFIGURED_TEXT}
           </Typography.Text>
           <Button type="link" size="small" onClick={handlePickDirectory}>
             {PICK_DIR_TEXT}
           </Button>
         </div>
+
+        {data && !remoteConfigured ? (
+          <Typography.Paragraph type="secondary" className={styles.hint}>
+            {NO_REMOTE_DIR_HINT}
+          </Typography.Paragraph>
+        ) : null}
 
         <div className={styles.row}>
           <span className={styles.label}>{LAST_SYNC_LABEL}</span>
@@ -147,7 +152,7 @@ export default function SyncStatusCard() {
             type="primary"
             icon={<CloudUploadOutlined />}
             loading={push.isPending}
-            disabled={pull.isPending}
+            disabled={!remoteConfigured || pull.isPending}
             onClick={() => setModalDirection('push')}
           >
             {PUSH_TEXT}
@@ -157,7 +162,7 @@ export default function SyncStatusCard() {
             danger
             icon={<CloudDownloadOutlined />}
             loading={pull.isPending}
-            disabled={push.isPending}
+            disabled={!remoteConfigured || push.isPending}
             onClick={() => setModalDirection('pull')}
           >
             {PULL_TEXT}

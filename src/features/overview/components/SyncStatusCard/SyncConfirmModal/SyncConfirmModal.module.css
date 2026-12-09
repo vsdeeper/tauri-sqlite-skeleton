@@ -68,3 +68,7 @@
 .confirmWrap {
   display: inline-block;
 }
+
+.hint {
+  margin-bottom: 16px;
+}

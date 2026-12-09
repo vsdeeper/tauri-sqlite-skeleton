@@ -1,13 +1,12 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import { fileURLToPath, URL } from 'node:url';
+import { alias } from './vite.shared.ts';
 
 export default defineConfig({
   plugins: [react()],
   resolve: {
-    alias: {
-      '@': fileURLToPath(new URL('./src', import.meta.url)),
-    },
+    alias,
   },
   test: {
     coverage: {
@@ -19,6 +18,8 @@ export default defineConfig({
         '**/index.ts',
         '**/*.d.ts',
         'src/lib/api/bindings/**',
+        // 应用入口只做挂载，无逻辑可测
+        'src/main.tsx',
       ],
       reporter: ['text', 'html', 'json-summary'],
       thresholds: {

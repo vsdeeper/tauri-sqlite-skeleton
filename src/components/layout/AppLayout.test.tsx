@@ -16,6 +16,12 @@ vi.mock('@/components/theme', () => ({
   }),
 }));
 
+// 设置弹窗会查询数据库状态，避免测试环境真的走 IPC
+vi.mock('@/lib/api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/api')>();
+  return { ...actual, dbStatus: vi.fn(async () => 'connected') };
+});
+
 import AppLayout from './AppLayout';
 import { DEFAULT_MENU_KEY, MENU_ITEMS } from './constants';
 import type { MenuKey } from './types';

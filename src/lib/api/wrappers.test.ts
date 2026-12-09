@@ -1,0 +1,55 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const { invokeMock } = vi.hoisted(() => ({ invokeMock: vi.fn() }));
+
+vi.mock('@tauri-apps/api/core', () => ({
+  invoke: (...args: unknown[]) => invokeMock(...args),
+}));
+
+import { dbStatus } from './health';
+import { createItem, deleteItem, listItems } from './items';
+import { getSyncData, getSyncPreview, pullSync, pushSync, setSyncConfig } from './sync';
+
+describe('类型化 api 封装', () => {
+  beforeEach(() => {
+    invokeMock.mockReset();
+  });
+
+  it('items 调用对应命令与参数', async () => {
+    invokeMock.mockResolvedValue([]);
+    await listItems();
+    expect(invokeMock).toHaveBeenLastCalledWith('list_items', undefined);
+
+    invokeMock.mockResolvedValue({ id: '1' });
+    await createItem({ name: 'n', note: 'x' });
+    expect(invokeMock).toHaveBeenLastCalledWith('create_item', { input: { name: 'n', note: 'x' } });
+
+    invokeMock.mockResolvedValue(1);
+    await deleteItem('1');
+    expect(invokeMock).toHaveBeenLastCalledWith('delete_item', { id: '1' });
+  });
+
+  it('sync 调用对应命令与参数', async () => {
+    invokeMock.mockResolvedValue({ remoteDataDir: '' });
+    await getSyncData();
+    expect(invokeMock).toHaveBeenLastCalledWith('get_sync_data', undefined);
+
+    await setSyncConfig('D:/cloud');
+    expect(invokeMock).toHaveBeenLastCalledWith('set_sync_config', { remoteDataDir: 'D:/cloud' });
+
+    await pushSync();
+    expect(invokeMock).toHaveBeenLastCalledWith('sync_push', undefined);
+
+    await pullSync();
+    expect(invokeMock).toHaveBeenLastCalledWith('sync_pull', undefined);
+
+    await getSyncPreview();
+    expect(invokeMock).toHaveBeenLastCalledWith('sync_preview', undefined);
+  });
+
+  it('health 返回数据库状态', async () => {
+    invokeMock.mockResolvedValue('connected');
+    await expect(dbStatus()).resolves.toBe('connected');
+    expect(invokeMock).toHaveBeenLastCalledWith('db_status', undefined);
+  });
+});

@@ -29,5 +29,27 @@ export default defineConfig({
       files: ['scripts/**/*.mjs'],
       env: { node: true },
     },
+    {
+      // 横切层与功能之间只允许单向：features 可依赖 components/lib，
+      // 反向与功能间横向依赖一律禁止；页面映射只留在组合根 App.tsx。
+      files: [
+        'src/components/**/*.{ts,tsx}',
+        'src/lib/**/*.{ts,tsx}',
+        'src/features/**/*.{ts,tsx}',
+      ],
+      rules: {
+        'no-restricted-imports': [
+          'error',
+          {
+            patterns: [
+              {
+                group: ['@/features/*'],
+                message: 'features 只能被组合根（App）引用；页面内私有组件请用相对路径就近放置',
+              },
+            ],
+          },
+        ],
+      },
+    },
   ],
 });
