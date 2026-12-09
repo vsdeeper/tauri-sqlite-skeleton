@@ -1,12 +1,20 @@
-.body {
-  max-height: calc(100vh - 200px);
-  overflow-y: auto;
+/* 正文上下对称内边距写在自有层，避免被 antd Modal bodyPadding:0 压掉 */
+.content {
+  padding-block: 12px;
 }
 
-.inset {
-  padding-inline-end: 16px;
+/* 压过 Title 默认 margin，版块标题用 h5 字号与正文拉开层次 */
+.content .sectionTitle {
+  margin: 0;
 }
 
 .description {
-  margin: 8px 0 12px;
+  margin: 6px 0 12px;
+  font-size: var(--app-font-size-sm);
+  line-height: var(--app-line-height-sm);
+}
+
+.sectionDivider {
+  margin-block: 20px;
+  border-color: var(--app-color-border-secondary);
 }

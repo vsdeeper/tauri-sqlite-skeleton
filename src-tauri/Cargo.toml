@@ -19,7 +19,7 @@ path = "src/main.rs"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["tray-icon"] }
 # 设置页选择云盘目录用系统目录选择框
 tauri-plugin-dialog = "2"
 tauri-plugin-store = "2"

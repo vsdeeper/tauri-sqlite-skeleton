@@ -40,8 +40,11 @@ Modal、Drawer 点击遮罩是否关闭，写在 `mask` 上。提交或生成过
 }
 ```
 
-短内容不要加这层滚动。间隔不要写在 body 上：antd 的 `.ant-modal-body { padding: 0 }` 会把它清掉，滚动条仍然贴着输入框。
+短内容不要加这层滚动。
+
+**不要**在 `classNames.body` 对应的 CSS Modules 里写 `padding`：antd 6 的 `bodyPadding: 0` 由 CSS-in-JS 注入，会压过 Modules（标题与正文的额外间距应写在自有内容层，见 `antd-style-override.md`）。
 
 ```tsx
+// ❌ 滚动条间隔写在 body 上，既可能被清掉，也容易左右不对称
 <Modal classNames={{ body: styles.body }} styles={{ body: { paddingInlineEnd: 16 } }} />
 ```

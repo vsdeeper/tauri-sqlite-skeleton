@@ -18,14 +18,14 @@ tauri-sqlite-skeleton：Tauri v2 桌面应用骨架，Rust 负责后端能力（
 
 - 对话、代码注释、提交说明默认使用中文简体。
 - 拿不准或存在冲突时先询问再改，不擅自替用户决定；需要确认选择时保持选择模式。
-- 未明确要求不主动 commit / push；改动前先对齐相邻文件习惯，新功能先判断落点（见 docs/ARCHITECTURE.md）。
+- 未明确要求不主动 commit / push；改动前先对齐相邻文件习惯，新功能先按本文件的目录与分层约定判断落点。
 
 ## 目录结构
 
 ```
 src/                      前端源码
   features/               功能页：一个页面模块一个目录（overview / items），页面与 hooks、页面私有组件 colocation
-  components/             跨功能共享组件（theme、Providers、布局外壳）
+  components/             跨功能共享组件（theme、tray、Providers、布局外壳）
   lib/
     api/                  类型化 IPC 封装；bindings/ 为 ts-rs 生成，禁止手改
     query/                TanStack Query Client
@@ -35,7 +35,8 @@ src-tauri/src/            Rust 后端源码
   commands/               Tauri 命令，仅做参数接收与转发
   services/               领域服务：业务编排与校验；sync/ 为同步编排（push/pull/镜像/快照）
   db/                     连接管理、连接池、实体与仓储
-  dto/                    跨 IPC 边界 DTO，与 DB 实体解耦（item / sync / health）
+  dto/                    跨 IPC 边界 DTO，与 DB 实体解耦（item / sync / health / tray）
+  system_tray.rs          系统托盘壳层：图标生命周期、关闭到托盘、启动显隐
   http/                   reqwest 客户端封装
   error/ state/           统一错误、托管状态
 ```
@@ -76,17 +77,18 @@ src-tauri/src/            Rust 后端源码
 - `pnpm rules:check` 校验产物无漂移，`pnpm test` 中包含同样校验。
 - 下表是 `paths` 的镜像，增删规则或改 paths 时必须同步更新：
 
-| 规则源文件          | 生效路径                              | 要点                                                        |
-| ------------------- | ------------------------------------- | ----------------------------------------------------------- |
-| `antd-app-hooks.md` | `src/**/*.{ts,tsx}`                   | Popconfirm 二次确认、`App.useApp()`、禁止静态 message/modal |
-| `antd-flex.md`      | `src/**/*.tsx`、`src/**/*.module.css` | flex 布局用 antd Flex 组件，不手写 `display:flex`           |
-| `antd-form.md`      | `src/**/*.tsx`                        | antd Form 与占位、多行输入、数字输入、字段说明、标签行操作  |
-| `antd-list.md`      | `src/**/*.tsx`                        | 列表用 `Listy`，禁用已废弃的 `List`                         |
-| `antd-modal.md`     | `src/**/*.tsx`                        | `mask.closable`、框内滚动                                   |
-| `antd-select.md`    | `src/**/*.tsx`                        | Select `allowClear`                                         |
-| `antd-table.md`     | `src/**/*.tsx`                        | middle 尺寸、link 行操作                                    |
-| `modal-actions.md`  | `src/**/*.tsx`                        | 弹窗按钮纯文字                                              |
-| `css-modules.md`    | `src/**/*.module.css`                 | CSS Modules 引用方式、`--app-*` 变量、`:global` 覆盖边界    |
+| 规则源文件               | 生效路径                              | 要点                                                        |
+| ------------------------ | ------------------------------------- | ----------------------------------------------------------- |
+| `antd-app-hooks.md`      | `src/**/*.{ts,tsx}`                   | Popconfirm 二次确认、`App.useApp()`、禁止静态 message/modal |
+| `antd-flex.md`           | `src/**/*.tsx`、`src/**/*.module.css` | flex 布局用 antd Flex 组件，不手写 `display:flex`           |
+| `antd-form.md`           | `src/**/*.tsx`                        | antd Form 与占位、多行输入、数字输入、字段说明、标签行操作  |
+| `antd-list.md`           | `src/**/*.tsx`                        | 列表用 `Listy`，禁用已废弃的 `List`                         |
+| `antd-modal.md`          | `src/**/*.tsx`                        | `mask.closable`、框内滚动                                   |
+| `antd-select.md`         | `src/**/*.tsx`                        | Select `allowClear`                                         |
+| `antd-style-override.md` | `src/**/*.tsx`、`src/**/*.module.css` | 勿用 Modules 硬盖 antd 已声明 padding；间距写自有内容层     |
+| `antd-table.md`          | `src/**/*.tsx`                        | middle 尺寸、link 行操作                                    |
+| `modal-actions.md`       | `src/**/*.tsx`                        | 弹窗按钮纯文字                                              |
+| `css-modules.md`         | `src/**/*.module.css`                 | CSS Modules 引用方式、`--app-*` 变量、`:global` 覆盖边界    |
 
 - 上表之外的目录（`src-tauri/**`、`scripts/**` 等）没有路径规则，直接回落到本文件的通用约定。
 

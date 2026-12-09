@@ -46,7 +46,7 @@ src-tauri/src/            Rust 后端源码
   migrations/             SQL 迁移，按序号追加
 ```
 
-分层与依赖规则见 [ARCHITECTURE.md](./docs/ARCHITECTURE.md)。
+分层与依赖规则见 [AGENTS.md](./AGENTS.md)。
 
 ## 换成一个新项目需要改的地方
 
@@ -103,7 +103,7 @@ cargo test               # 同时生成 ts-rs 绑定到 src/lib/api/bindings
 
 - push/pull 由后端互斥串行化；应用启用单实例，避免两个进程同时操作同一份库与云盘目录；日志写入应用日志目录，release 下也可排障。
 
-完整机制见 [ARCHITECTURE.md](./docs/ARCHITECTURE.md)。
+更多约定见 [AGENTS.md](./AGENTS.md)。
 
 ## 可直接删除的示例
 

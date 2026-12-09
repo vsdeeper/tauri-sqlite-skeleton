@@ -5,10 +5,12 @@ pub mod error;
 pub mod http;
 pub mod services;
 pub mod state;
+pub mod system_tray;
 
 use commands::health::db_status;
 use commands::items::{create_item, delete_item, list_items};
 use commands::sync::{get_sync_data, set_sync_config, sync_preview, sync_pull, sync_push};
+use commands::tray::apply_tray_prefs;
 use db::manager::DbManager;
 use db::paths::resolve_paths;
 use reqwest::Client;
@@ -25,15 +27,16 @@ pub fn run() {
     // 单实例必须是第一个注册的插件；否则双开时两个进程各持连接池，并同时操作同一批同步文件
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
-        if let Some(window) = app.get_webview_window("main") {
-            let _ = window.unminimize();
-            let _ = window.set_focus();
-        }
+        // 关闭到托盘后窗口可能已 hide，仅 unminimize/focus 不够
+        system_tray::show_main_window(app);
     }));
 
     builder
         .plugin(tauri_plugin_store::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
+        .on_window_event(|window, event| {
+            system_tray::handle_window_event(window, event);
+        })
         .setup(|app| {
             init_logging(app);
 
@@ -42,6 +45,13 @@ pub fn run() {
             // sync.json 的创建与旧配置迁移放到启动阶段，读接口因此保持纯读
             if let Err(err) = services::sync::ensure_initialized(&resolved) {
                 tracing::warn!("同步配置初始化失败: {err}");
+            }
+
+            let tray_prefs = system_tray::load_prefs(&resolved.data_dir);
+            if let Err(err) = system_tray::init(app.handle(), tray_prefs) {
+                tracing::warn!("系统托盘初始化失败: {err}");
+                // 托盘失败时仍要保证主窗口可见，避免 invisible 启动后无入口
+                system_tray::show_main_window(app.handle());
             }
 
             let db = DbManager::new(resolved.target.clone());
@@ -73,7 +83,8 @@ pub fn run() {
             set_sync_config,
             sync_push,
             sync_pull,
-            sync_preview
+            sync_preview,
+            apply_tray_prefs
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

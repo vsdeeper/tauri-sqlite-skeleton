@@ -19,6 +19,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
       prunableSnapshots: [],
       snapshotKeep: 3,
     })),
+    applyTrayPrefs: vi.fn(async () => undefined),
   };
 });
 
