@@ -1,6 +1,6 @@
 ---
 description: Modal 遮罩关闭用 mask.closable；内容高出视口时在 body 内滚动，滚动条与内容留出间隔
-globs: src/**/*.{ts,tsx}
+globs: src/**/*.tsx
 alwaysApply: false
 ---
 

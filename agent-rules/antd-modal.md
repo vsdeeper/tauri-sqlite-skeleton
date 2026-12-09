@@ -2,7 +2,7 @@
 description: Modal 遮罩关闭用 mask.closable；内容高出视口时在 body 内滚动，滚动条与内容留出间隔
 alwaysApply: false
 paths:
-  - 'src/**/*.{ts,tsx}'
+  - 'src/**/*.tsx'
 ---
 
 # 遮罩关闭

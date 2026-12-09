@@ -71,18 +71,24 @@ src-tauri/src/            Rust 后端源码
 ## 细则规则
 
 - 按路径生效的 antd 前端细则写在 `agent-rules/`，源文件带 frontmatter（`description`、`alwaysApply`、`paths`）。
+- **按需加载**：动手改某个文件前，先按下的映射表读出 paths 命中的规则全文，再开始写；不要凭记忆或只看文件摘要。一次改动跨多个路径时，命中的规则全部读完。
 - 改完运行 `pnpm rules:render`，生成 `.cursor/rules/` 与 `.claude/rules/`；两套产物为生成文件，禁止手改。
 - `pnpm rules:check` 校验产物无漂移，`pnpm test` 中包含同样校验。
-- 当前规则：
-  - `antd-app-hooks.md`：Popconfirm 二次确认、`App.useApp()`、禁止静态 message/modal
-  - `antd-flex.md`：flex 布局用 antd Flex 组件，不手写 `display:flex`
-  - `antd-form.md`：antd Form 与占位、多行输入、数字输入、字段说明、标签行操作
-  - `antd-list.md`：列表用 `Listy`，禁用已废弃的 `List`
-  - `antd-modal.md`：`mask.closable`、框内滚动
-  - `antd-select.md`：Select `allowClear`
-  - `antd-table.md`：middle 尺寸、link 行操作
-  - `modal-actions.md`：弹窗按钮纯文字
-  - `css-modules.md`：CSS Modules 引用方式、`--app-*` 变量、`:global` 覆盖边界
+- 下表是 `paths` 的镜像，增删规则或改 paths 时必须同步更新：
+
+| 规则源文件          | 生效路径                              | 要点                                                        |
+| ------------------- | ------------------------------------- | ----------------------------------------------------------- |
+| `antd-app-hooks.md` | `src/**/*.{ts,tsx}`                   | Popconfirm 二次确认、`App.useApp()`、禁止静态 message/modal |
+| `antd-flex.md`      | `src/**/*.tsx`、`src/**/*.module.css` | flex 布局用 antd Flex 组件，不手写 `display:flex`           |
+| `antd-form.md`      | `src/**/*.tsx`                        | antd Form 与占位、多行输入、数字输入、字段说明、标签行操作  |
+| `antd-list.md`      | `src/**/*.tsx`                        | 列表用 `Listy`，禁用已废弃的 `List`                         |
+| `antd-modal.md`     | `src/**/*.tsx`                        | `mask.closable`、框内滚动                                   |
+| `antd-select.md`    | `src/**/*.tsx`                        | Select `allowClear`                                         |
+| `antd-table.md`     | `src/**/*.tsx`                        | middle 尺寸、link 行操作                                    |
+| `modal-actions.md`  | `src/**/*.tsx`                        | 弹窗按钮纯文字                                              |
+| `css-modules.md`    | `src/**/*.module.css`                 | CSS Modules 引用方式、`--app-*` 变量、`:global` 覆盖边界    |
+
+- 上表之外的目录（`src-tauri/**`、`scripts/**` 等）没有路径规则，直接回落到本文件的通用约定。
 
 ## 常用命令
 
