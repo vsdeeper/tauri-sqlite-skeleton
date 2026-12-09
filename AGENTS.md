@@ -46,6 +46,7 @@ src-tauri/src/            Rust 后端源码
 - 前端组件不得裸调 `invoke`，一律经 `src/lib/api` 的类型化封装。
 - 路径别名：`@` 指向 `src`，唯一来源是 `vite.shared.ts`；`tsconfig.app.json` 的 paths 需同步。
 - 禁止循环依赖，由 Oxlint `import/no-cycle` 强制。
+- 路由：当前用 `MenuKey` → 页面映射（`App.tsx` 的 `PAGES`）即够，不引入路由库；后续确需扩展时统一用 TanStack Router（与 TanStack Query 共用 `queryClient`），不引入 react-router。
 - DB 实体不直接跨 IPC 返回，必须经 `dto` 层映射；`dto` 只依赖 serde/ts-rs，映射逻辑放 service。
 - `features` 定义为功能页：页面级模块放 `features/<page>/`，页面私有组件与 hook 随页面就近放置；跨页复用才上提到 `components`/`lib`。
 - 横切内核（`lib`、`components`）不得依赖 `features`，也不得在功能之间横向 import；由 Oxlint `no-restricted-imports` 强制。

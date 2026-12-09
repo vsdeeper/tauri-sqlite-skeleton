@@ -14,6 +14,7 @@
 | 前端       | React 19 + TypeScript + Vite 8                       | 函数组件 + Hooks                       |
 | UI 组件    | Ant Design 6                                         | CSS 变量换肤，前缀 `--app-*`           |
 | 服务端状态 | TanStack Query 5                                     | 查询缓存、变更失效                     |
+| 路由       | 暂不引入；扩展时统一用 TanStack Router               | 当前菜单键映射；后续与 Query 同生态    |
 | 后端       | Rust 2021                                            | Tokio 异步运行时                       |
 | 数据库     | SQLite + sqlx 0.9                                    | 运行时查询（非编译期宏）、bundled、WAL |
 | HTTP       | reqwest 0.12                                         | rustls，免 OpenSSL                     |
@@ -183,6 +184,22 @@ tauri-sqlite-skeleton/
 | `ThemeProvider.tsx`        | 挂载时 hydrate 主题偏好，基于 `useSyncExternalStore` 订阅                  |
 | `ThemedConfigProvider.tsx` | 依据生效模式向 antd `ConfigProvider` 传入对应主题                          |
 | `index.ts`                 | 统一导出                                                                   |
+
+### 6.5 路由（暂不引入）
+
+当前是单窗口两级菜单，导航状态只有 `App.tsx` 的 `activeKey`，页面由 `PAGES: Record<MenuKey, ComponentType>` 映射；没有深链接、前进后退、URL 分享的需求，因此不引入路由库，避免多出一层状态和一份依赖。
+
+满足以下任一条再评估：页面多到需要嵌套布局或标签页；需要按页面 code split 压首屏；需要深链接或前进后退。
+
+**选型：统一用 TanStack Router，不用 react-router。** 它与现有 TanStack Query 同生态，可在 router context 里复用同一个 `queryClient`，由 `ensureQueryData` 做预取，不必为两套生态各写一份集成。
+
+落地要点：
+
+- 路由表成为唯一来源：`MENU_ITEMS` 与 `MenuKey` 合并进路由定义，删掉 `App.tsx` 的 `activeKey` state，菜单选中态取当前 `pathname`，避免 URL 与 state 双写。
+
+- 取数仍归 Query：loader 只调 `ensureQueryData` 预取，不在 loader 里另写请求逻辑，否则同一份数据会有两套加载路径和两套 loading 态。
+
+- 桌面端用 hash history（打包后页面不是 http 协议，path 型 history 在刷新与深链下不可靠）。
 
 ## 七、后端模块说明
 
