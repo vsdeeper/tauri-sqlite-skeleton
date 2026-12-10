@@ -19,24 +19,26 @@ tauri-sqlite-skeleton：Tauri v2 桌面应用骨架，Rust 负责后端能力（
 - 对话、代码注释、提交说明默认使用中文简体。
 - 拿不准或存在冲突时先询问再改，不擅自替用户决定；需要确认选择时保持选择模式。
 - 未明确要求不主动 commit / push；改动前先对齐相邻文件习惯，新功能先按本文件的目录与分层约定判断落点。
+- 项目处于骨架阶段，默认不做向后兼容：调整存储键、配置结构、DTO、IPC 命令时不写旧数据读取、迁移或回退逻辑，旧数据直接忽略并回落默认值；确需兼容时先询问。
 
 ## 目录结构
 
 ```
 src/                      前端源码
   features/               功能页：一个页面模块一个目录（overview / items），页面与 hooks、页面私有组件 colocation
-  components/             跨功能共享组件（theme、tray、Providers、布局外壳）
+  components/             跨功能共享组件（theme、startup、Providers、布局外壳）
   lib/
     api/                  类型化 IPC 封装；bindings/ 为 ts-rs 生成，禁止手改
     query/                TanStack Query Client
     design-tokens/        主题 token 与组件定制入口
-    store/                tauri-plugin-store 封装
+    store/                tauri-plugin-store 封装；keys.ts 集中 settings.json 顶层键
 src-tauri/src/            Rust 后端源码
   commands/               Tauri 命令，仅做参数接收与转发
   services/               领域服务：业务编排与校验；sync/ 为同步编排（push/pull/镜像/快照）
   db/                     连接管理、连接池、实体与仓储
-  dto/                    跨 IPC 边界 DTO，与 DB 实体解耦（item / sync / health / tray）
+  dto/                    跨 IPC 边界 DTO，与 DB 实体解耦（item / sync / health / startup）
   system_tray.rs          系统托盘壳层：图标生命周期、关闭到托盘、启动显隐
+  autostart.rs            开机自启壳层：按设置同步系统自启状态
   http/                   reqwest 客户端封装
   error/ state/           统一错误、托管状态
 ```
@@ -116,18 +118,27 @@ cargo fmt --all -- --check
 cargo test               # 同时生成 ts-rs 绑定到 src/lib/api/bindings
 ```
 
+## 本机设置
+
+- 本机 UI 偏好存放在应用数据根目录的 `settings.json`（tauri-plugin-store），顶层分组与设置弹窗分组一一对应：`appearance`（`themeMode`）、`startup`（`autostart` / `closeToTray` / `startInTray`）；顶层键集中在 `src/lib/store/keys.ts`，分组内局部更新用 `patchSetting`。
+- `settings.json` 只由前端写入；Rust 仅在启动时只读 `startup` 分组（键名常量 `STARTUP_SETTINGS_KEY` 须与前端 `SETTINGS_KEYS.startup` 一致），变更经 `apply_startup_prefs` 命令下发。
+- 开机自启以 `startup.autostart` 为准，由 Rust（`autostart.rs`）在启动与设置变更时同步到系统，系统状态已一致时不写；debug 构建跳过，避免开发版被注册自启。
+- `startup` 默认值只在 Rust `StartupPrefsDto::default` 定义，`cargo test` 生成 `bindings/startupPrefsDefault.ts` 供前端引用；读不到或结构不合法时回落默认值。
+- `sync.json` 由 Rust 写入且换库时要关池，与 `settings.json` 分文件，保持每个文件单一写入方。
+
 ## 数据同步
 
 - 同步只在工作台「数据同步」卡片触发，经 IPC 命令（`sync_push` / `sync_pull` / `sync_preview`）调用后端；数据目录解析与主应用共用 `db::paths::resolve_paths`，同步编排在 `services::sync`。
-- 同步数据统一存放在应用数据根目录的 `sync.json`（持久化结构 `services::sync::data::SyncData`，跨 IPC 用 `dto::sync::SyncDataDto`）：云盘目录 `remoteDataDir` + 最近一次同步的方向、结果、时间、快照名、schema 版本与错误信息；旧 `local-config.json` 在启动时自动迁移并删除，`sync.json` 用临时文件 + rename 原子写。
+- 同步数据统一存放在应用数据根目录的 `sync.json`（持久化结构 `services::sync::data::SyncData`，跨 IPC 用 `dto::sync::SyncDataDto`）：云盘目录 `remoteDataDir` + 最近一次同步的方向、结果、时间、快照名、schema 版本与错误信息；`sync.json` 用临时文件 + rename 原子写。
 - 同步覆盖整个数据目录：非受管文件与子目录递归镜像（目标多余项删除）；主库、`sync.json`、`settings.json`（本机 UI 偏好）、`app.db.bak`、`app.db.partial`、快照及其副档为受管项，镜像时两侧跳过。
 - push 先 `checkpoint` 把 WAL 合回主库，再镜像文件并把主库复制为带时间戳快照 `app-YYYYMMDD-HHmm.db`（不覆盖、冲突带秒/序号），云盘只保留最近 3 份；成功时记录本次 schema 版本（`_sqlx_migrations` 最大版本）。
-- pull 先做 schema 护栏（云端版本高于本机直接拒绝），把本机库备份为 `app.db.bak`，再关闭连接池释放 Windows 文件占用，镜像后取最新快照（无快照回退 legacy `app.db`），先写 `.partial` 再 rename 替换本地库，最后确保重连；失败信息带备份路径，可手工回滚。
+- pull 先做 schema 护栏（云端版本高于本机直接拒绝），把本机库备份为 `app.db.bak`，再关闭连接池释放 Windows 文件占用，镜像后取最新快照（云盘无快照时拒绝拉取），先写 `.partial` 再 rename 替换本地库，最后确保重连；失败信息带备份路径，可手工回滚。
 - 成功与失败都写回 `sync.json`，失败再把原错误返回前端提示；push/pull 由 `AppState.sync_guard` 串行化，避免关池与换库被并发触发。
 
 ## 共享类型
 
 - Rust DTO 用 `ts-rs` 生成 TS 类型，`cargo test` 时写入 `src/lib/api/bindings/`；枚举也必须在 `#[ts(export_to = ...)]` 指向同一目录，禁止再生成 `src-tauri/bindings/`。
+- 除 DTO 类型外，Rust 侧默认值也经测试生成到同一目录（如 `startupPrefsDefault.ts`），同样禁止手改。
 - 生成目录已被 Prettier/Oxlint 忽略；CI 会校验绑定无漂移，改 DTO 后必须重新生成并提交。
 
 ## 提交约定

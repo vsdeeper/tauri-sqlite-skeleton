@@ -21,10 +21,6 @@ latestSnapshot: string | null,
  */
 latestSnapshotModified?: string | null, 
 /**
- * 云盘 legacy `app.db` 是否存在，无快照时拉取回退用
- */
-legacyDbExists: boolean, 
-/**
  * 推送后预计被清理的旧快照（推送会新增一份，故按保留份数减一推算）
  */
 prunableSnapshots: Array<string>, snapshotKeep: number, };

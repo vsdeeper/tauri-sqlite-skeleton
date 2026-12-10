@@ -10,7 +10,6 @@ const preview: SyncPreview = {
   snapshots: ['app-20260102-1000.db'],
   latestSnapshot: 'app-20260102-1000.db',
   latestSnapshotModified: '2026-01-02T00:00:00Z',
-  legacyDbExists: false,
   prunableSnapshots: [],
   snapshotKeep: 3,
 };

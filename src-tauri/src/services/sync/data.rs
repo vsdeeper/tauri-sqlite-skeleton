@@ -27,13 +27,6 @@ pub struct SyncData {
     pub schema_version: Option<u32>,
 }
 
-/// 旧版 local-config.json 的反序列化结构，仅迁移使用
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct LegacyConfig {
-    remote_data_dir: String,
-}
-
 impl SyncData {
     /// 只有目录、无任何同步记录
     pub fn new(remote_data_dir: impl Into<String>) -> Self {
@@ -77,8 +70,8 @@ impl SyncData {
         self.error_message = Some(error);
     }
 
-    /// 读取同步数据；`sync.json` 缺失时从旧 local-config.json 迁移目录，再缺则用空目录
-    pub fn load(sync_path: &Path, legacy_path: &Path) -> Self {
+    /// 读取同步数据；`sync.json` 缺失或解析失败时用空目录
+    pub fn load(sync_path: &Path) -> Self {
         if let Ok(raw) = fs::read_to_string(sync_path) {
             match serde_json::from_str(&raw) {
                 Ok(data) => return data,
@@ -86,13 +79,7 @@ impl SyncData {
                 Err(err) => tracing::warn!("sync.json 解析失败，本次使用默认配置: {err}"),
             }
         }
-        let remote_data_dir = match fs::read_to_string(legacy_path) {
-            Ok(raw) => serde_json::from_str::<LegacyConfig>(&raw)
-                .map(|legacy| legacy.remote_data_dir)
-                .unwrap_or_default(),
-            Err(_) => String::new(),
-        };
-        Self::new(remote_data_dir)
+        Self::new("")
     }
 
     /// 写回同步数据：先写临时文件再 rename，避免崩溃留下半截 JSON

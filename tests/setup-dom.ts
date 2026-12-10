@@ -6,6 +6,7 @@ import { cleanup } from '@testing-library/react';
 vi.mock('@/lib/store/settings-store', () => ({
   getSetting: vi.fn(async (_key: string, fallback: unknown) => fallback),
   setSetting: vi.fn(async () => undefined),
+  patchSetting: vi.fn(async () => undefined),
   saveSettings: vi.fn(async () => undefined),
 }));
 

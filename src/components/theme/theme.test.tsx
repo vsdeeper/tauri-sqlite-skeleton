@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { getSetting, patchSetting } from '@/lib/store/settings-store';
 import {
   getHydrated,
   getResolvedMode,
@@ -48,5 +49,23 @@ describe('theme store', () => {
     listener.mockClear();
     setThemeMode('light');
     expect(listener).not.toHaveBeenCalled();
+  });
+
+  it('偏好读写 settings.json 的 appearance.themeMode', async () => {
+    vi.mocked(getSetting).mockResolvedValueOnce({ themeMode: 'dark' });
+
+    await hydrateThemeMode();
+    expect(getSetting).toHaveBeenLastCalledWith('appearance', null);
+    expect(getThemePreference()).toBe('dark');
+
+    setThemeMode('light');
+    expect(patchSetting).toHaveBeenLastCalledWith('appearance', { themeMode: 'light' });
+  });
+
+  it('appearance 缺失或值非法时回退 system', async () => {
+    vi.mocked(getSetting).mockResolvedValueOnce({ themeMode: 'blue' });
+
+    await hydrateThemeMode();
+    expect(getThemePreference()).toBe('system');
   });
 });

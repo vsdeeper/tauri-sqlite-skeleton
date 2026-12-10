@@ -15,7 +15,6 @@ vi.mock('@/lib/api', async (importOriginal) => {
       snapshots: [],
       latestSnapshot: null,
       latestSnapshotModified: null,
-      legacyDbExists: false,
       prunableSnapshots: [],
       snapshotKeep: 3,
     })),

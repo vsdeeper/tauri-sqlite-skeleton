@@ -8,7 +8,6 @@ import {
   DISABLED_REMOTE_MISSING,
   EMPTY_TEXT,
   LATEST_TAG,
-  LEGACY_FALLBACK,
   LOCAL_DB_TIME_LABEL,
   PRUNE_TAG,
   PULL_LOCAL_NEWER_HINT,
@@ -53,7 +52,7 @@ export default function SyncConfirmModal({
 }: Props) {
   const isPush = direction === 'push';
   const remoteReady = preview?.remoteDirExists !== false;
-  const hasPullSource = Boolean(preview?.latestSnapshot) || Boolean(preview?.legacyDbExists);
+  const hasPullSource = Boolean(preview?.latestSnapshot);
   const confirmDisabled = loading || submitting || !remoteReady || (!isPush && !hasPullSource);
 
   // 禁用原因：仅在需要解释的阻断态返回，加载/同步中由按钮自身反馈，不弹提示
@@ -170,7 +169,7 @@ export default function SyncConfirmModal({
               {preview.latestSnapshot ? (
                 <Tag color="blue">{preview.latestSnapshot}</Tag>
               ) : (
-                <Typography.Text>{LEGACY_FALLBACK}</Typography.Text>
+                <Typography.Text type="secondary">{EMPTY_TEXT}</Typography.Text>
               )}
             </div>
           ) : null}

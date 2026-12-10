@@ -3,5 +3,5 @@
   "identifier": "default",
   "description": "默认能力：核心权限、tauri-plugin-store 与本机设置相关插件",
   "windows": ["main"],
-  "permissions": ["core:default", "store:default", "dialog:default", "autostart:default"]
+  "permissions": ["core:default", "store:default", "dialog:default"]
 }

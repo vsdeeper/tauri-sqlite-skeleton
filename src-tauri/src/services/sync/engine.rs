@@ -2,7 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::db::manager::DbManager;
-use crate::db::paths::{ResolvedPaths, DB_BACKUP_FILE_NAME, DB_FILE_NAME};
+use crate::db::paths::{ResolvedPaths, DB_BACKUP_FILE_NAME};
 use crate::dto::sync::{SyncDataDto, SyncDirection};
 use crate::error::{AppError, AppResult};
 
@@ -46,7 +46,7 @@ async fn run_push(manager: &DbManager, paths: &ResolvedPaths) -> AppResult<(Stri
         )));
     }
 
-    let data = SyncData::load(&paths.sync_path, &paths.legacy_config_path);
+    let data = SyncData::load(&paths.sync_path);
     let remote_dir = remote_dir_of(&data)?;
 
     // 应用在跑也先把 WAL 合回主库，保证快照完整
@@ -68,21 +68,12 @@ async fn run_push(manager: &DbManager, paths: &ResolvedPaths) -> AppResult<(Stri
 /// 拉取编排：先备份并关闭连接池释放占用，再镜像并用最新快照替换本地库
 async fn run_pull(manager: &DbManager, paths: &ResolvedPaths) -> AppResult<(String, Option<u32>)> {
     let local_db = local_db_path(paths)?;
-    let data = SyncData::load(&paths.sync_path, &paths.legacy_config_path);
+    let data = SyncData::load(&paths.sync_path);
     let remote_dir = remote_dir_of(&data)?;
 
     let names = read_dir_names(&remote_dir);
-    let remote_name = match snapshot::pick_latest(&names) {
-        Some(name) => name,
-        None => {
-            let legacy = remote_dir.join(DB_FILE_NAME);
-            if legacy.exists() {
-                DB_FILE_NAME.to_string()
-            } else {
-                return Err(AppError::Sync("云盘上没有任何快照".to_string()));
-            }
-        }
-    };
+    let remote_name = snapshot::pick_latest(&names)
+        .ok_or_else(|| AppError::Sync("云盘上没有任何快照".to_string()))?;
 
     // 旧版应用拉取新版库会让迁移失败、重连循环永远失败，提前拦下
     let local_schema = current_schema_version(manager).await;
@@ -154,7 +145,7 @@ async fn current_schema_version(manager: &DbManager) -> Option<u32> {
 
 /// 应用一次状态变更并落盘，返回最新同步数据
 fn persist(paths: &ResolvedPaths, mutate: impl FnOnce(&mut SyncData)) -> AppResult<SyncDataDto> {
-    let mut data = SyncData::load(&paths.sync_path, &paths.legacy_config_path);
+    let mut data = SyncData::load(&paths.sync_path);
     mutate(&mut data);
     data.save(&paths.sync_path)?;
     Ok(data.to_dto())
@@ -162,7 +153,7 @@ fn persist(paths: &ResolvedPaths, mutate: impl FnOnce(&mut SyncData)) -> AppResu
 
 /// 记录失败状态并落盘，再把原错误返回前端
 fn fail(paths: &ResolvedPaths, direction: SyncDirection, err: AppError) -> AppResult<SyncDataDto> {
-    let mut data = SyncData::load(&paths.sync_path, &paths.legacy_config_path);
+    let mut data = SyncData::load(&paths.sync_path);
     data.record_failure(direction, err.to_string());
     let _ = data.save(&paths.sync_path);
     Err(err)
@@ -199,7 +190,7 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     use super::*;
-    use crate::db::paths::DbTarget;
+    use crate::db::paths::{DbTarget, DB_FILE_NAME};
 
     fn temp_dir(tag: &str) -> PathBuf {
         let dir =
@@ -219,7 +210,6 @@ mod tests {
             data_dir: base.to_path_buf(),
             target: DbTarget::File(base.join(DB_FILE_NAME)),
             sync_path,
-            legacy_config_path: base.join("local-config.json"),
         }
     }
 
@@ -305,21 +295,15 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn pull_falls_back_to_legacy_db() {
-        let base = temp_dir("legacy");
-        let remote = temp_dir("legacy-remote");
+    async fn pull_rejects_without_snapshot() {
+        let base = temp_dir("no-snapshot");
+        let remote = temp_dir("no-snapshot-remote");
         let paths = build_paths(&base, &remote);
         let manager = connected(&paths).await;
+        fs::write(remote.join(DB_FILE_NAME), b"fake").unwrap();
 
-        push(&manager, &paths).await.unwrap();
-        let snapshot_name = read_dir_names(&remote)
-            .into_iter()
-            .find(|name| name.starts_with("app-"))
-            .unwrap();
-        fs::rename(remote.join(&snapshot_name), remote.join(DB_FILE_NAME)).unwrap();
-
-        let dto = pull(&manager, &paths).await.unwrap();
-        assert_eq!(dto.snapshot_name.as_deref(), Some(DB_FILE_NAME));
+        let err = pull(&manager, &paths).await.unwrap_err();
+        assert!(err.to_string().contains("没有任何快照"));
 
         cleanup(manager, base, remote).await;
     }

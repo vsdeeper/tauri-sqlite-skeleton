@@ -26,6 +26,17 @@ export async function setSetting<T>(key: string, value: T): Promise<void> {
   await store.set(key, value);
 }
 
+/** 合并写入一组设置：浅合并后整组写回，避免只改一个字段时覆盖同组其他字段 */
+export async function patchSetting<T extends object>(
+  key: string,
+  patch: Partial<T>,
+): Promise<void> {
+  const store = await getStore();
+  const current = await store.get<T>(key);
+  const base = current && typeof current === 'object' ? current : {};
+  await store.set(key, { ...base, ...patch });
+}
+
 /** 显式保存（autoSave 之外的兜底） */
 export async function saveSettings(): Promise<void> {
   const store = await getStore();

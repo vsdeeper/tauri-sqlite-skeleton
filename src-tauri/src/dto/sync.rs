@@ -59,8 +59,6 @@ pub struct SyncPreviewDto {
     /// 云盘最新快照的最后修改时间，用于和本地库比较新旧
     #[ts(optional = nullable)]
     pub latest_snapshot_modified: Option<DateTime<Utc>>,
-    /// 云盘 legacy `app.db` 是否存在，无快照时拉取回退用
-    pub legacy_db_exists: bool,
     /// 推送后预计被清理的旧快照（推送会新增一份，故按保留份数减一推算）
     pub prunable_snapshots: Vec<String>,
     pub snapshot_keep: usize,

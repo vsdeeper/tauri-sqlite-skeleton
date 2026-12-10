@@ -9,7 +9,7 @@ vi.mock('@tauri-apps/api/core', () => ({
 import { dbStatus } from './health';
 import { createItem, deleteItem, listItems } from './items';
 import { getSyncData, getSyncPreview, pullSync, pushSync, setSyncConfig } from './sync';
-import { applyTrayPrefs } from './tray';
+import { applyStartupPrefs } from './startup';
 
 describe('类型化 api 封装', () => {
   beforeEach(() => {
@@ -54,10 +54,10 @@ describe('类型化 api 封装', () => {
     expect(invokeMock).toHaveBeenLastCalledWith('db_status', undefined);
   });
 
-  it('tray 调用对应命令与参数', async () => {
+  it('startup 调用对应命令与参数', async () => {
     invokeMock.mockResolvedValue(undefined);
-    const prefs = { closeToTray: false, startInTray: true };
-    await applyTrayPrefs(prefs);
-    expect(invokeMock).toHaveBeenLastCalledWith('apply_tray_prefs', { prefs });
+    const prefs = { autostart: false, closeToTray: false, startInTray: true };
+    await applyStartupPrefs(prefs);
+    expect(invokeMock).toHaveBeenLastCalledWith('apply_startup_prefs', { prefs });
   });
 });

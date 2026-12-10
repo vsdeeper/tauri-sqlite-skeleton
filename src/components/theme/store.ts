@@ -1,16 +1,17 @@
-import { getSetting, setSetting } from '@/lib/store/settings-store';
+import { SETTINGS_KEYS } from '@/lib/store/keys';
+import { getSetting, patchSetting } from '@/lib/store/settings-store';
 import {
   DEFAULT_THEME_PREFERENCE,
   THEME_MODE_CYCLE,
-  THEME_STORAGE_KEY,
   type ResolvedThemeMode,
   type ThemeMode,
 } from './constants';
+import type { AppearanceSettings } from './types';
 import { applyThemeToDom, resolveMode } from './utils';
 
 /**
  * 主题外部 store（配合 useSyncExternalStore）。
- * - preference：用户选择（light|dark|system），持久化到 tauri-plugin-store；
+ * - preference：用户选择（light|dark|system），持久化到 settings.json 的 appearance.themeMode；
  * - resolvedMode：实际生效主题（始终 light|dark），写入 html[data-theme]；
  * - 初始按 system 解析，首帧即与系统一致，hydrate 后再用保存的偏好覆盖。
  */
@@ -72,7 +73,7 @@ export function setThemeMode(next: ThemeMode): void {
   syncMediaQueryListener(next);
   resolvedMode = resolveMode(next);
   applyThemeToDom(next);
-  void setSetting(THEME_STORAGE_KEY, next);
+  void patchSetting<AppearanceSettings>(SETTINGS_KEYS.appearance, { themeMode: next });
   notify();
 }
 
@@ -82,9 +83,13 @@ export function toggleThemeMode(): void {
   setThemeMode(THEME_MODE_CYCLE[(i + 1) % THEME_MODE_CYCLE.length]);
 }
 
-/** 启动时从 tauri-plugin-store 读取偏好并应用，然后标记 hydrated */
+/** 启动时从 settings.json 的 appearance 分组读取偏好并应用，然后标记 hydrated */
 export async function hydrateThemeMode(): Promise<void> {
-  const stored = await getSetting<ThemeMode>(THEME_STORAGE_KEY, DEFAULT_THEME_PREFERENCE);
+  const appearance = await getSetting<Partial<AppearanceSettings> | null>(
+    SETTINGS_KEYS.appearance,
+    null,
+  );
+  const stored = appearance?.themeMode;
   const pref: ThemeMode =
     stored === 'light' || stored === 'dark' || stored === 'system'
       ? stored

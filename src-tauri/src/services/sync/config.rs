@@ -7,38 +7,15 @@ use crate::error::{AppError, AppResult};
 
 use super::data::SyncData;
 
-/// 启动时确保 `sync.json` 存在并清理旧配置。
-/// 初始化放在启动阶段，`get_data` 就能保持纯读，不再由查询接口触发写盘。
-pub fn ensure_initialized(paths: &ResolvedPaths) -> AppResult<()> {
-    let has_sync = paths.sync_path.exists();
-    let has_legacy = paths.legacy_config_path.exists();
-    if has_sync && !has_legacy {
-        return Ok(());
-    }
-
-    let data = SyncData::load(&paths.sync_path, &paths.legacy_config_path);
-    data.save(&paths.sync_path)?;
-
-    if has_legacy {
-        if let Err(err) = fs::remove_file(&paths.legacy_config_path) {
-            tracing::warn!(
-                "清理旧配置 {} 失败: {err}",
-                paths.legacy_config_path.display()
-            );
-        }
-    }
-    Ok(())
-}
-
 /// 读取同步数据（纯读，不写文件）
 pub fn get_data(paths: &ResolvedPaths) -> AppResult<SyncDataDto> {
-    Ok(SyncData::load(&paths.sync_path, &paths.legacy_config_path).to_dto())
+    Ok(SyncData::load(&paths.sync_path).to_dto())
 }
 
 /// 更新云盘同步目录，校验通过后落盘
 pub fn set_remote_dir(paths: &ResolvedPaths, raw: &str) -> AppResult<SyncDataDto> {
     let value = validate_remote_dir(raw, &paths.data_dir)?;
-    let mut data = SyncData::load(&paths.sync_path, &paths.legacy_config_path);
+    let mut data = SyncData::load(&paths.sync_path);
     data.set_remote_dir(value);
     data.save(&paths.sync_path)?;
     Ok(data.to_dto())

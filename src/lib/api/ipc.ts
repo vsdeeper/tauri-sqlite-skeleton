@@ -11,7 +11,7 @@ export const Command = {
   SyncPush: 'sync_push',
   SyncPull: 'sync_pull',
   SyncPreview: 'sync_preview',
-  ApplyTrayPrefs: 'apply_tray_prefs',
+  ApplyStartupPrefs: 'apply_startup_prefs',
 } as const;
 
 /** 命令名联合类型，写错命令名在编译期就会报错 */

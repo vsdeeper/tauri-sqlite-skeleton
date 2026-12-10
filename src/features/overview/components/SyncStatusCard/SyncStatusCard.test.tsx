@@ -28,7 +28,6 @@ const preview = {
   snapshots: [],
   latestSnapshot: null,
   latestSnapshotModified: '2026-01-02T00:00:00Z',
-  legacyDbExists: false,
   prunableSnapshots: [],
   snapshotKeep: 3,
 };

@@ -45,13 +45,12 @@ export const PULL_STEPS = [
 /** 提示与警告 */
 export const PUSH_LOCAL_SAFE = '本地数据不会被改动';
 export const PULL_WARNING = '本机数据库将被覆盖，本机多余的非受管文件会被删除，此操作不可撤销';
-export const LEGACY_FALLBACK = '无快照，将回退使用 app.db';
 export const PUSH_REMOTE_NEWER_HINT = '云盘快照比本机新，推送前请确认不需要先拉取';
 export const PULL_LOCAL_NEWER_HINT = '本机数据比云盘快照新，拉取会覆盖本机较新的数据';
 
 /** 确认按钮被禁用时的悬浮原因 */
 export const DISABLED_REMOTE_MISSING = '云盘目录在本地不可用，请确认云盘已联网同步，或重新选择目录';
-export const DISABLED_NO_SOURCE = '云盘上没有可拉取的快照或数据库';
+export const DISABLED_NO_SOURCE = '云盘上没有可拉取的快照';
 
 /** 方向标签文案，键与后端枚举一致 */
 export const DIRECTION_TEXT = { push: '推送', pull: '拉取' } as const;

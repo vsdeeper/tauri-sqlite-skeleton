@@ -1,11 +1,10 @@
 import { Flex, Modal, Segmented, Switch } from 'antd';
+import { useStartupPrefs } from '@/components/startup';
+import type { StartupPrefs } from '@/components/startup';
 import { useThemeMode } from '@/components/theme';
-import { useTrayPrefs } from '@/components/tray';
-import type { TrayPrefs } from '@/components/tray';
 import { SETTINGS_MODAL_WIDTH } from '../../constants';
 import SettingsSection from './components/SettingsSection';
 import { THEME_OPTIONS } from './constants';
-import { useAutostart } from './hooks/use-autostart';
 import type { SettingsRow } from './types';
 import styles from './SettingsModal.module.css';
 
@@ -14,13 +13,12 @@ type SettingsModalProps = {
   onClose: () => void;
 };
 
-/** 设置弹窗：主题与系统托盘；云盘同步在工作台同步卡片内维护 */
+/** 设置弹窗：外观与启动关闭行为；云盘同步在工作台同步卡片内维护 */
 export default function SettingsModal({ open, onClose }: SettingsModalProps) {
   const { preference, setMode } = useThemeMode();
-  const { prefs, setPrefs } = useTrayPrefs();
-  const autostart = useAutostart(open);
+  const { prefs, setPrefs } = useStartupPrefs();
 
-  const patchTray = (patch: Partial<TrayPrefs>) => {
+  const patchStartup = (patch: Partial<StartupPrefs>) => {
     void setPrefs({ ...prefs, ...patch });
   };
 
@@ -32,16 +30,12 @@ export default function SettingsModal({ open, onClose }: SettingsModalProps) {
     },
   ];
 
-  const trayRows: SettingsRow[] = [
+  const startupRows: SettingsRow[] = [
     {
       key: 'autostart',
       label: '开机启动',
       control: (
-        <Switch
-          checked={autostart.enabled}
-          loading={autostart.loading}
-          onChange={(checked) => autostart.toggle(checked)}
-        />
+        <Switch checked={prefs.autostart} onChange={(autostart) => patchStartup({ autostart })} />
       ),
     },
     {
@@ -50,7 +44,7 @@ export default function SettingsModal({ open, onClose }: SettingsModalProps) {
       control: (
         <Switch
           checked={prefs.closeToTray}
-          onChange={(closeToTray) => patchTray({ closeToTray })}
+          onChange={(closeToTray) => patchStartup({ closeToTray })}
         />
       ),
     },
@@ -60,7 +54,7 @@ export default function SettingsModal({ open, onClose }: SettingsModalProps) {
       control: (
         <Switch
           checked={prefs.startInTray}
-          onChange={(startInTray) => patchTray({ startInTray })}
+          onChange={(startInTray) => patchStartup({ startInTray })}
         />
       ),
     },
@@ -71,7 +65,7 @@ export default function SettingsModal({ open, onClose }: SettingsModalProps) {
       {/* 上下内边距写在自有层：antd bodyPadding:0 会压过 classNames.body 的 padding */}
       <Flex vertical gap={24} className={styles.content}>
         <SettingsSection title="外观" rows={appearanceRows} />
-        <SettingsSection title="系统托盘" rows={trayRows} />
+        <SettingsSection title="启动与关闭" rows={startupRows} />
       </Flex>
     </Modal>
   );

@@ -15,11 +15,10 @@ vi.mock('@/lib/api', async (importOriginal) => {
       snapshots: [],
       latestSnapshot: null,
       latestSnapshotModified: null,
-      legacyDbExists: false,
       prunableSnapshots: [],
       snapshotKeep: 3,
     })),
-    applyTrayPrefs: vi.fn(async () => undefined),
+    applyStartupPrefs: vi.fn(async () => undefined),
   };
 });
 

@@ -10,8 +10,6 @@ pub const DB_BACKUP_FILE_NAME: &str = "app.db.bak";
 pub const DB_PARTIAL_FILE_NAME: &str = "app.db.partial";
 /// 同步数据文件名（云盘目录配置 + 最近同步状态）
 pub const SYNC_FILE_NAME: &str = "sync.json";
-/// 旧版本机配置文件名，仅用于一次性迁移
-pub const LEGACY_CONFIG_FILE_NAME: &str = "local-config.json";
 /// 前端设置文件名（plugin-store），属于本机偏好，不参与同步
 pub const SETTINGS_FILE_NAME: &str = "settings.json";
 
@@ -37,7 +35,6 @@ pub struct ResolvedPaths {
     pub data_dir: PathBuf,
     pub target: DbTarget,
     pub sync_path: PathBuf,
-    pub legacy_config_path: PathBuf,
 }
 
 /// 解析数据目录，优先级：
@@ -61,7 +58,6 @@ fn resolve_with_database_url(
         data_dir: base_dir.to_path_buf(),
         target,
         sync_path: base_dir.join(SYNC_FILE_NAME),
-        legacy_config_path: base_dir.join(LEGACY_CONFIG_FILE_NAME),
     })
 }
 
@@ -120,7 +116,6 @@ mod tests {
         // 数据目录与同步文件仍固定在应用数据目录
         assert_eq!(paths.data_dir, base);
         assert_eq!(paths.sync_path, base.join(SYNC_FILE_NAME));
-        assert_eq!(paths.legacy_config_path, base.join(LEGACY_CONFIG_FILE_NAME));
     }
 
     #[test]

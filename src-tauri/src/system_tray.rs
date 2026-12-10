@@ -9,7 +9,7 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, Tray
 use tauri::{AppHandle, Manager, Window, WindowEvent};
 
 use crate::db::paths::SETTINGS_FILE_NAME;
-use crate::dto::tray::TrayPrefsDto;
+use crate::dto::startup::StartupPrefsDto;
 use crate::error::{AppError, AppResult};
 use crate::state::AppState;
 
@@ -17,22 +17,24 @@ const MENU_SHOW: &str = "tray-show";
 const MENU_QUIT: &str = "tray-quit";
 /// 固定托盘 id，按 id 查资源表判重，避免重复创建出双图标
 const TRAY_ID: &str = "main-tray";
+/// settings.json 中启动与关闭偏好的顶层键，需与前端 SETTINGS_KEYS.startup 一致
+const STARTUP_SETTINGS_KEY: &str = "startup";
 
 /// 托盘运行时状态：当前偏好 + 本地图标句柄
 pub struct TrayState {
-    prefs: Mutex<TrayPrefsDto>,
+    prefs: Mutex<StartupPrefsDto>,
     icon: Mutex<Option<TrayIcon>>,
 }
 
 impl TrayState {
-    pub fn new(prefs: TrayPrefsDto) -> Self {
+    pub fn new(prefs: StartupPrefsDto) -> Self {
         Self {
             prefs: Mutex::new(prefs),
             icon: Mutex::new(None),
         }
     }
 
-    pub fn prefs(&self) -> TrayPrefsDto {
+    pub fn prefs(&self) -> StartupPrefsDto {
         *self
             .prefs
             .lock()
@@ -40,27 +42,27 @@ impl TrayState {
     }
 }
 
-/// 从 settings.json 读取 tray 偏好；文件或字段缺失时用默认值
-pub fn load_prefs(data_dir: &Path) -> TrayPrefsDto {
+/// 从 settings.json 读取启动与关闭偏好；文件或字段缺失时用默认值
+pub fn load_prefs(data_dir: &Path) -> StartupPrefsDto {
     let path = data_dir.join(SETTINGS_FILE_NAME);
     let Ok(raw) = fs::read_to_string(path) else {
-        return TrayPrefsDto::default();
+        return StartupPrefsDto::default();
     };
     parse_prefs_json(&raw)
 }
 
-fn parse_prefs_json(raw: &str) -> TrayPrefsDto {
+fn parse_prefs_json(raw: &str) -> StartupPrefsDto {
     let Ok(value) = serde_json::from_str::<serde_json::Value>(raw) else {
-        return TrayPrefsDto::default();
+        return StartupPrefsDto::default();
     };
     value
-        .get("tray")
-        .and_then(|tray| serde_json::from_value::<TrayPrefsDto>(tray.clone()).ok())
+        .get(STARTUP_SETTINGS_KEY)
+        .and_then(|startup| serde_json::from_value::<StartupPrefsDto>(startup.clone()).ok())
         .unwrap_or_default()
 }
 
 /// 启动时挂载状态、建托盘，并决定是否显示主窗口
-pub fn init(app: &AppHandle, prefs: TrayPrefsDto) -> AppResult<()> {
+pub fn init(app: &AppHandle, prefs: StartupPrefsDto) -> AppResult<()> {
     let start_in_tray = prefs.start_in_tray;
     app.manage(TrayState::new(prefs));
     // 菜单事件挂一次即可；若挂在每次 build 上会向全局 listener 列表累加
@@ -78,7 +80,7 @@ pub fn init(app: &AppHandle, prefs: TrayPrefsDto) -> AppResult<()> {
 }
 
 /// 应用新偏好：只更新内存，关闭行为与下次启动显隐据此判断
-pub fn apply_prefs(app: &AppHandle, prefs: TrayPrefsDto) -> AppResult<()> {
+pub fn apply_prefs(app: &AppHandle, prefs: StartupPrefsDto) -> AppResult<()> {
     let state = app.state::<TrayState>();
     let mut guard = state
         .prefs
@@ -172,22 +174,23 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parse_missing_tray_uses_defaults() {
-        let prefs = parse_prefs_json(r#"{"theme-mode":"dark"}"#);
-        assert_eq!(prefs, TrayPrefsDto::default());
+    fn parse_missing_startup_uses_defaults() {
+        let prefs = parse_prefs_json(r#"{"appearance":{"themeMode":"dark"}}"#);
+        assert_eq!(prefs, StartupPrefsDto::default());
     }
 
     #[test]
     fn parse_invalid_json_uses_defaults() {
         let prefs = parse_prefs_json("not-json");
-        assert_eq!(prefs, TrayPrefsDto::default());
+        assert_eq!(prefs, StartupPrefsDto::default());
     }
 
     #[test]
-    fn parse_tray_object() {
+    fn parse_startup_object() {
         let prefs = parse_prefs_json(
-            r#"{"tray":{"enabled":false,"closeToTray":false,"startInTray":true}}"#,
+            r#"{"startup":{"autostart":false,"closeToTray":false,"startInTray":true}}"#,
         );
+        assert!(!prefs.autostart);
         assert!(!prefs.close_to_tray);
         assert!(prefs.start_in_tray);
     }

@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, Utc};
 
-use crate::db::paths::{ResolvedPaths, DB_FILE_NAME};
+use crate::db::paths::ResolvedPaths;
 use crate::dto::sync::SyncPreviewDto;
 use crate::error::AppResult;
 
@@ -13,7 +13,7 @@ use super::snapshot;
 
 /// 读取云盘同步预览：目录缺失时不报错，用标志位返回，由弹窗提示并禁用确认
 pub fn preview(paths: &ResolvedPaths) -> AppResult<SyncPreviewDto> {
-    let data = SyncData::load(&paths.sync_path, &paths.legacy_config_path);
+    let data = SyncData::load(&paths.sync_path);
     let remote_dir = PathBuf::from(data.remote_data_dir.trim());
     let remote_dir_exists = remote_dir.is_dir();
     let local_db_modified = paths.target.file_path().and_then(local_db_modified);
@@ -21,7 +21,6 @@ pub fn preview(paths: &ResolvedPaths) -> AppResult<SyncPreviewDto> {
     let mut snapshots = Vec::new();
     let mut latest_snapshot = None;
     let mut latest_snapshot_modified = None;
-    let mut legacy_db_exists = false;
     let mut prunable_snapshots = Vec::new();
 
     if remote_dir_exists {
@@ -42,12 +41,6 @@ pub fn preview(paths: &ResolvedPaths) -> AppResult<SyncPreviewDto> {
         latest_snapshot_modified = latest_snapshot
             .as_ref()
             .and_then(|name| modified_time(&remote_dir.join(name)));
-        // symlink_metadata 不 follow reparse point，避免云盘占位符触发网络访问
-        legacy_db_exists = remote_dir
-            .join(DB_FILE_NAME)
-            .symlink_metadata()
-            .map(|meta| meta.is_file())
-            .unwrap_or(false);
         prunable_snapshots = snapshot::prunable(&names, snapshot::SNAPSHOT_KEEP - 1);
     }
 
@@ -58,7 +51,6 @@ pub fn preview(paths: &ResolvedPaths) -> AppResult<SyncPreviewDto> {
         snapshots,
         latest_snapshot,
         latest_snapshot_modified,
-        legacy_db_exists,
         prunable_snapshots,
         snapshot_keep: snapshot::SNAPSHOT_KEEP,
     })
@@ -88,7 +80,7 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     use super::*;
-    use crate::db::paths::DbTarget;
+    use crate::db::paths::{DbTarget, DB_FILE_NAME};
 
     fn temp_dir(tag: &str) -> PathBuf {
         let dir =
@@ -108,7 +100,6 @@ mod tests {
             data_dir: base.to_path_buf(),
             target: DbTarget::File(base.join("app.db")),
             sync_path,
-            legacy_config_path: base.join("local-config.json"),
         }
     }
 
@@ -206,22 +197,6 @@ mod tests {
             dto.prunable_snapshots,
             vec!["app-20261201-1000.db".to_string()]
         );
-
-        std::fs::remove_dir_all(&base).unwrap();
-    }
-
-    #[test]
-    fn detects_legacy_db_without_snapshot() {
-        let base = temp_dir("legacy");
-        let remote = base.join("remote");
-        std::fs::create_dir_all(&remote).unwrap();
-        std::fs::write(remote.join(DB_FILE_NAME), b"x").unwrap();
-
-        let dto = preview(&build(&base, &remote)).unwrap();
-
-        assert!(dto.legacy_db_exists);
-        assert_eq!(dto.latest_snapshot, None);
-        assert_eq!(dto.latest_snapshot_modified, None);
 
         std::fs::remove_dir_all(&base).unwrap();
     }

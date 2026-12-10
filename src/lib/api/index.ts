@@ -1,6 +1,5 @@
-export * from './autostart';
 export * from './health';
 export * from './ipc';
 export * from './items';
+export * from './startup';
 export * from './sync';
-export * from './tray';
