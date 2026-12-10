@@ -1,13 +1,18 @@
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 
-use crate::db::manager::DbManager;
-use crate::db::paths::{ResolvedPaths, DB_BACKUP_FILE_NAME};
+use crate::db::inspect;
+use crate::db::manager::{supported_schema_version, DbManager};
+use crate::db::paths::{
+    ResolvedPaths, DB_BACKUP_FILE_NAME, DB_SNAPSHOT_TMP_FILE_NAME, SYNC_MARKER_FILE_NAME,
+};
 use crate::dto::sync::{SyncDataDto, SyncDirection};
 use crate::error::{AppError, AppResult};
 
+use super::config::has_marker;
 use super::data::SyncData;
-use super::{mirror, snapshot};
+use super::{blocking, mirror, snapshot};
 
 /// 推送：本地数据 → 云盘新快照，返回更新后的同步数据
 pub async fn push(manager: &DbManager, paths: &ResolvedPaths) -> AppResult<SyncDataDto> {
@@ -36,80 +41,151 @@ pub async fn pull(manager: &DbManager, paths: &ResolvedPaths) -> AppResult<SyncD
     }
 }
 
-/// 推送编排：先 checkpoint 合并 WAL，再镜像文件并写快照
+/// 推送编排：VACUUM INTO 在本地生成一致快照，再镜像文件并上传快照
 async fn run_push(manager: &DbManager, paths: &ResolvedPaths) -> AppResult<(String, Option<u32>)> {
-    let local_db = local_db_path(paths)?;
-    if !local_db.exists() {
-        return Err(AppError::Sync(format!(
-            "本地库不存在: {}",
-            local_db.display()
-        )));
+    local_db_path(paths)?;
+    let remote_dir = {
+        let paths = paths.clone();
+        blocking(move || remote_dir_of(&paths)).await?
+    };
+
+    // VACUUM INTO 读的是一个事务内的一致视图，含 WAL 中尚未合并的数据，推送期间的写入不会撕裂快照
+    let tmp = paths.data_dir.join(DB_SNAPSHOT_TMP_FILE_NAME);
+    remove_snapshot_tmp(&tmp).map_err(io_to_sync)?;
+    let result = async {
+        manager.export_snapshot(&tmp).await?;
+        // 临时快照的副档不是受管项，留着会被镜像上云
+        remove_wal_files(&tmp).map_err(io_to_sync)?;
+        let schema_version = manager.schema_version().await.ok();
+        let data_dir = paths.data_dir.clone();
+        let tmp = tmp.clone();
+        let name = blocking(move || upload(&data_dir, &remote_dir, &tmp)).await?;
+        Ok((name, schema_version))
     }
-
-    let data = SyncData::load(&paths.sync_path);
-    let remote_dir = remote_dir_of(&data)?;
-
-    // 应用在跑也先把 WAL 合回主库，保证快照完整
-    manager.checkpoint().await?;
-
-    mirror::mirror(&paths.data_dir, &remote_dir).map_err(io_to_sync)?;
-
-    let name = snapshot::allocate_name(|candidate| remote_dir.join(candidate).exists())?;
-    fs::copy(local_db, remote_dir.join(&name)).map_err(io_to_sync)?;
-
-    for old in snapshot::prunable(&read_dir_names(&remote_dir), snapshot::SNAPSHOT_KEEP) {
-        let _ = fs::remove_file(remote_dir.join(&old));
-    }
-
-    let schema_version = current_schema_version(manager).await;
-    Ok((name, schema_version))
+    .await;
+    let _ = remove_snapshot_tmp(&tmp);
+    result
 }
 
-/// 拉取编排：先备份并关闭连接池释放占用，再镜像并用最新快照替换本地库
-async fn run_pull(manager: &DbManager, paths: &ResolvedPaths) -> AppResult<(String, Option<u32>)> {
-    let local_db = local_db_path(paths)?;
-    let data = SyncData::load(&paths.sync_path);
-    let remote_dir = remote_dir_of(&data)?;
+/// 镜像数据目录并把本地快照复制为新快照，最后清理超出保留份数的旧快照。
+/// 不走「临时名 + rename」：云盘客户端会把瞬间消失的临时文件记成上传失败；
+/// 万一留下半截快照，拉取前的 quick_check 也会拒绝它
+fn upload(data_dir: &Path, remote_dir: &Path, local_snapshot: &Path) -> AppResult<String> {
+    mirror::mirror(data_dir, remote_dir).map_err(io_to_sync)?;
 
-    let names = read_dir_names(&remote_dir);
-    let remote_name = snapshot::pick_latest(&names)
-        .ok_or_else(|| AppError::Sync("云盘上没有任何快照".to_string()))?;
-
-    // 旧版应用拉取新版库会让迁移失败、重连循环永远失败，提前拦下
-    let local_schema = current_schema_version(manager).await;
-    if let (Some(remote_schema), Some(local_schema)) = (data.schema_version, local_schema) {
-        if remote_schema > local_schema {
-            return Err(AppError::Sync(format!(
-                "云盘快照由更高版本应用生成（schema {remote_schema} > 本地 {local_schema}），请先升级应用"
-            )));
-        }
+    let name = snapshot::allocate_name(|candidate| remote_dir.join(candidate).exists())?;
+    let target = remote_dir.join(&name);
+    if let Err(err) = fs::copy(local_snapshot, &target) {
+        let _ = fs::remove_file(&target);
+        return Err(AppError::Sync(format!("上传快照失败: {err}")));
     }
+
+    for old in snapshot::prunable(&read_dir_names(remote_dir), snapshot::SNAPSHOT_KEEP) {
+        let _ = fs::remove_file(remote_dir.join(&old));
+    }
+    Ok(name)
+}
+
+/// 拉取编排：失败时清理本地 `.partial`，本地库保持原样或可从备份回滚
+async fn run_pull(manager: &DbManager, paths: &ResolvedPaths) -> AppResult<(String, Option<u32>)> {
+    let local_db = local_db_path(paths)?.to_path_buf();
+    let partial = partial_path(&local_db);
+    let result = replace_from_remote(manager, paths, &local_db, &partial).await;
+    if result.is_err() {
+        let _ = fs::remove_file(&partial);
+    }
+    result
+}
+
+/// 先把最新快照下载到本地并校验，通过后才备份、关池、镜像并替换本地库
+async fn replace_from_remote(
+    manager: &DbManager,
+    paths: &ResolvedPaths,
+    local_db: &Path,
+    partial: &Path,
+) -> AppResult<(String, Option<u32>)> {
+    let (remote_dir, remote_name) = {
+        let paths = paths.clone();
+        let partial = partial.to_path_buf();
+        blocking(move || download_latest(&paths, &partial)).await?
+    };
+
+    // 校验在关池之前完成，不合格的快照不会动到本地库
+    let schema_version = verify_snapshot(partial).await?;
 
     // 换库不可逆，先留一份本机备份作为回滚点
     let backup = paths.data_dir.join(DB_BACKUP_FILE_NAME);
-    if local_db.exists() {
-        fs::copy(local_db, &backup).map_err(|err| {
-            AppError::Sync(format!("备份本地库到 {} 失败: {err}", backup.display()))
-        })?;
-    }
+    backup_local(manager, local_db, &backup).await?;
 
     // 释放本地库占用，后续镜像与替换才能在 Windows 上成功
     manager.close().await?;
 
-    if let Err(err) = mirror::mirror(&remote_dir, &paths.data_dir) {
-        return Err(pull_error(format!("镜像云盘数据失败: {err}"), &backup));
-    }
+    let data_dir = paths.data_dir.clone();
+    let local_db = local_db.to_path_buf();
+    let partial = partial.to_path_buf();
+    blocking(move || {
+        mirror::mirror(&remote_dir, &data_dir)
+            .map_err(|err| pull_error(format!("镜像云盘数据失败: {err}"), &backup))?;
+        // 关池通常会合并并删除 WAL；万一残留，旧 WAL 会被回放到新库上造成损坏
+        remove_wal_files(&local_db)
+            .map_err(|err| pull_error(format!("清理本地 WAL 副档失败: {err}"), &backup))?;
+        fs::rename(&partial, &local_db)
+            .map_err(|err| pull_error(format!("替换本地库失败: {err}"), &backup))
+    })
+    .await?;
 
-    let tmp = PathBuf::from(format!("{}.partial", local_db.to_string_lossy()));
-    if let Err(err) = fs::copy(remote_dir.join(&remote_name), &tmp) {
-        return Err(pull_error(format!("复制云盘快照失败: {err}"), &backup));
-    }
-    if let Err(err) = fs::rename(&tmp, local_db) {
-        let _ = fs::remove_file(&tmp);
-        return Err(pull_error(format!("替换本地库失败: {err}"), &backup));
-    }
+    Ok((remote_name, Some(schema_version)))
+}
 
-    Ok((remote_name, data.schema_version.or(local_schema)))
+/// 选出云盘最新快照并复制到本地 `.partial`，返回云盘目录与快照名
+fn download_latest(paths: &ResolvedPaths, partial: &Path) -> AppResult<(PathBuf, String)> {
+    let remote_dir = remote_dir_of(paths)?;
+    let name = snapshot::pick_latest(&read_dir_names(&remote_dir))
+        .ok_or_else(|| AppError::Sync("云盘上没有任何快照".to_string()))?;
+    fs::copy(remote_dir.join(&name), partial)
+        .map_err(|err| AppError::Sync(format!("复制云盘快照失败: {err}")))?;
+    Ok((remote_dir, name))
+}
+
+/// 校验下载的快照：能打开、结构完好、schema 不高于本应用支持的版本；返回快照的 schema 版本
+async fn verify_snapshot(path: &Path) -> AppResult<u32> {
+    let info = inspect::inspect_file(path).await.map_err(|err| {
+        AppError::Sync(format!("云盘快照无法读取，可能尚未下载完整或已损坏: {err}"))
+    })?;
+    if !info.integrity_errors.is_empty() {
+        return Err(AppError::Sync(format!(
+            "云盘快照已损坏: {}",
+            info.integrity_errors.join("; ")
+        )));
+    }
+    // 旧版应用拉取新版库会让迁移失败、重连循环永远失败，提前拦下
+    let supported = supported_schema_version();
+    if info.schema_version > supported {
+        return Err(AppError::Sync(format!(
+            "云盘快照由更高版本应用生成（schema {} > 本机支持 {supported}），请先升级应用",
+            info.schema_version
+        )));
+    }
+    Ok(info.schema_version)
+}
+
+/// 换库前备份本地库：连接可用时用 VACUUM INTO 得到含 WAL 数据的一致副本，不可用时退回文件复制
+async fn backup_local(manager: &DbManager, local_db: &Path, backup: &Path) -> AppResult<()> {
+    let backup_error =
+        |err: String| AppError::Sync(format!("备份本地库到 {} 失败: {err}", backup.display()));
+    remove_if_exists(backup).map_err(|err| backup_error(err.to_string()))?;
+    if manager.is_connected().await {
+        manager
+            .vacuum_into(backup)
+            .await
+            .map_err(|err| backup_error(err.to_string()))
+    } else if local_db.exists() {
+        fs::copy(local_db, backup)
+            .map(|_| ())
+            .map_err(|err| backup_error(err.to_string()))
+    } else {
+        Ok(())
+    }
 }
 
 /// 取文件库路径；内存库不支持同步
@@ -120,8 +196,14 @@ fn local_db_path(paths: &ResolvedPaths) -> AppResult<&Path> {
         .ok_or_else(|| AppError::Sync("内存库不支持同步".to_string()))
 }
 
-/// 解析并校验云盘目录：未配置与不存在分开提示
-fn remote_dir_of(data: &SyncData) -> AppResult<PathBuf> {
+/// pull 时快照先落到主库旁的 `.partial`，与主库同盘才能原子 rename
+fn partial_path(local_db: &Path) -> PathBuf {
+    PathBuf::from(format!("{}.partial", local_db.to_string_lossy()))
+}
+
+/// 解析并校验云盘目录：未配置、不存在、缺少同步标记分开提示
+fn remote_dir_of(paths: &ResolvedPaths) -> AppResult<PathBuf> {
+    let data = SyncData::load(&paths.sync_path);
     let raw = data.remote_data_dir.trim();
     if raw.is_empty() {
         return Err(AppError::Sync("请先选择云盘同步目录".to_string()));
@@ -130,17 +212,35 @@ fn remote_dir_of(data: &SyncData) -> AppResult<PathBuf> {
     if !dir.is_dir() {
         return Err(AppError::Sync(format!("云盘目录不存在: {}", dir.display())));
     }
+    if !has_marker(&dir) {
+        return Err(AppError::Sync(format!(
+            "云盘目录缺少同步标记 {SYNC_MARKER_FILE_NAME}，请重新选择同步目录"
+        )));
+    }
     Ok(dir)
 }
 
-/// 当前库已应用的最大迁移版本，用于和云端快照版本比较
-async fn current_schema_version(manager: &DbManager) -> Option<u32> {
-    let pool = manager.get_pool().await.ok()?;
-    sqlx::query_scalar::<_, i64>("SELECT COALESCE(MAX(version), 0) FROM _sqlx_migrations")
-        .fetch_one(&pool)
-        .await
-        .ok()
-        .map(|version| version as u32)
+/// 删除主库的 `-wal`/`-shm` 副档；不存在视为成功
+fn remove_wal_files(local_db: &Path) -> io::Result<()> {
+    for suffix in ["-wal", "-shm"] {
+        remove_if_exists(&PathBuf::from(format!(
+            "{}{suffix}",
+            local_db.to_string_lossy()
+        )))?;
+    }
+    Ok(())
+}
+
+fn remove_snapshot_tmp(tmp: &Path) -> io::Result<()> {
+    remove_if_exists(tmp)?;
+    remove_wal_files(tmp)
+}
+
+fn remove_if_exists(path: &Path) -> io::Result<()> {
+    match fs::remove_file(path) {
+        Err(err) if err.kind() != io::ErrorKind::NotFound => Err(err),
+        _ => Ok(()),
+    }
 }
 
 /// 应用一次状态变更并落盘，返回最新同步数据
@@ -181,13 +281,16 @@ pub(crate) fn read_dir_names(dir: &Path) -> Vec<String> {
         .unwrap_or_default()
 }
 
-fn io_to_sync(err: std::io::Error) -> AppError {
+fn io_to_sync(err: io::Error) -> AppError {
     AppError::Sync(err.to_string())
 }
 
 #[cfg(test)]
 mod tests {
     use std::path::{Path, PathBuf};
+
+    use sqlx::sqlite::SqliteConnectOptions;
+    use sqlx::{ConnectOptions, Connection};
 
     use super::*;
     use crate::db::paths::{DbTarget, DB_FILE_NAME};
@@ -200,12 +303,15 @@ mod tests {
         dir
     }
 
-    /// 构造数据目录与云盘目录，并把云盘目录写进 sync.json
+    /// 构造数据目录与带标记的云盘目录，并把云盘目录写进 sync.json
     fn build_paths(base: &Path, remote: &Path) -> ResolvedPaths {
         let sync_path = base.join("sync.json");
         SyncData::new(remote.to_string_lossy().to_string())
             .save(&sync_path)
             .unwrap();
+        if remote.is_dir() {
+            fs::write(remote.join(SYNC_MARKER_FILE_NAME), b"").unwrap();
+        }
         ResolvedPaths {
             data_dir: base.to_path_buf(),
             target: DbTarget::File(base.join(DB_FILE_NAME)),
@@ -225,6 +331,33 @@ mod tests {
         let _ = fs::remove_dir_all(remote);
     }
 
+    /// 生成一个只有迁移记录的库文件，用于模拟其他版本应用推送的快照
+    async fn write_snapshot_with_version(path: &Path, version: i64) {
+        let mut conn = SqliteConnectOptions::new()
+            .filename(path)
+            .create_if_missing(true)
+            .connect()
+            .await
+            .unwrap();
+        sqlx::query(
+            "CREATE TABLE _sqlx_migrations (version BIGINT PRIMARY KEY, description TEXT NOT NULL, \
+             installed_on TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, success BOOLEAN NOT NULL, \
+             checksum BLOB NOT NULL, execution_time BIGINT NOT NULL)",
+        )
+        .execute(&mut conn)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO _sqlx_migrations (version, description, success, checksum, execution_time) \
+             VALUES (?, 'future', 1, x'', 0)",
+        )
+        .bind(version)
+        .execute(&mut conn)
+        .await
+        .unwrap();
+        conn.close().await.unwrap();
+    }
+
     #[tokio::test]
     async fn push_creates_snapshot_and_mirrors_assets() {
         let base = temp_dir("push");
@@ -242,10 +375,35 @@ mod tests {
             dto.last_status,
             Some(crate::dto::sync::SyncResultKind::Success)
         );
+        assert_eq!(dto.schema_version, Some(supported_schema_version()));
         assert!(remote.join(&name).exists());
         assert_eq!(fs::read(remote.join("note.txt")).unwrap(), b"asset");
         assert!(!remote.join("settings.json").exists());
         assert!(!remote.join(DB_BACKUP_FILE_NAME).exists());
+        // 同步标记不能被镜像删掉，本地临时快照用完即删
+        assert!(remote.join(SYNC_MARKER_FILE_NAME).exists());
+        assert!(!base.join(DB_SNAPSHOT_TMP_FILE_NAME).exists());
+
+        let info = inspect::inspect_file(&remote.join(&name)).await.unwrap();
+        assert!(info.integrity_errors.is_empty());
+        assert_eq!(info.schema_version, supported_schema_version());
+
+        cleanup(manager, base, remote).await;
+    }
+
+    #[tokio::test]
+    async fn push_rejects_remote_without_marker() {
+        let base = temp_dir("no-marker");
+        let remote = temp_dir("no-marker-remote");
+        let paths = build_paths(&base, &remote);
+        fs::remove_file(remote.join(SYNC_MARKER_FILE_NAME)).unwrap();
+        fs::write(remote.join("user-file.txt"), b"keep").unwrap();
+        let manager = connected(&paths).await;
+
+        let err = push(&manager, &paths).await.unwrap_err();
+
+        assert!(err.to_string().contains("同步标记"));
+        assert_eq!(fs::read(remote.join("user-file.txt")).unwrap(), b"keep");
 
         cleanup(manager, base, remote).await;
     }
@@ -263,10 +421,20 @@ mod tests {
         // 本机在推送后继续改动，拉取应恢复成云盘版本
         fs::write(base.join("note.txt"), b"v2").unwrap();
 
-        pull(&manager, &paths).await.unwrap();
+        let dto = pull(&manager, &paths).await.unwrap();
 
+        // 同步预览靠修改时间比较新旧：换库后本地库应沿用快照的修改时间
+        let snapshot_name = dto.snapshot_name.clone().unwrap();
+        let modified = |path: PathBuf| fs::metadata(path).unwrap().modified().unwrap();
+        assert_eq!(
+            modified(base.join(DB_FILE_NAME)),
+            modified(remote.join(&snapshot_name))
+        );
         assert_eq!(fs::read(base.join("note.txt")).unwrap(), b"v1");
         assert!(base.join(DB_BACKUP_FILE_NAME).exists());
+        assert!(!partial_path(&base.join(DB_FILE_NAME)).exists());
+        assert_eq!(dto.schema_version, Some(supported_schema_version()));
+        assert!(manager.is_connected().await);
 
         cleanup(manager, base, remote).await;
     }
@@ -278,18 +446,31 @@ mod tests {
         let paths = build_paths(&base, &remote);
         let manager = connected(&paths).await;
 
-        fs::write(remote.join("app-20990101-0000.db"), b"fake").unwrap();
-        let mut data = SyncData::new(remote.to_string_lossy().to_string());
-        data.record_success(
-            SyncDirection::Push,
-            "app-20990101-0000.db".to_string(),
-            Some(999),
-        );
-        data.save(&paths.sync_path).unwrap();
+        let future = i64::from(supported_schema_version()) + 1;
+        write_snapshot_with_version(&remote.join("app-20990101-0000.db"), future).await;
 
         let err = pull(&manager, &paths).await.unwrap_err();
         assert!(err.to_string().contains("更高版本"));
         assert!(!base.join(DB_BACKUP_FILE_NAME).exists());
+        assert!(!partial_path(&base.join(DB_FILE_NAME)).exists());
+        assert!(manager.is_connected().await);
+
+        cleanup(manager, base, remote).await;
+    }
+
+    #[tokio::test]
+    async fn pull_rejects_unreadable_snapshot() {
+        let base = temp_dir("corrupt");
+        let remote = temp_dir("corrupt-remote");
+        let paths = build_paths(&base, &remote);
+        let manager = connected(&paths).await;
+        fs::write(remote.join("app-20990101-0000.db"), b"not a database").unwrap();
+
+        let err = pull(&manager, &paths).await.unwrap_err();
+
+        assert!(err.to_string().contains("无法读取"));
+        assert!(!base.join(DB_BACKUP_FILE_NAME).exists());
+        assert!(!partial_path(&base.join(DB_FILE_NAME)).exists());
 
         cleanup(manager, base, remote).await;
     }
@@ -320,5 +501,21 @@ mod tests {
         assert!(err.to_string().contains("请先选择云盘同步目录"));
 
         cleanup(manager, base, remote).await;
+    }
+
+    #[test]
+    fn removes_leftover_wal_files() {
+        let base = temp_dir("wal");
+        let local_db = base.join(DB_FILE_NAME);
+        fs::write(base.join("app.db-wal"), b"stale").unwrap();
+        fs::write(base.join("app.db-shm"), b"stale").unwrap();
+
+        remove_wal_files(&local_db).unwrap();
+        // 不存在时再次调用也应成功
+        remove_wal_files(&local_db).unwrap();
+
+        assert!(!base.join("app.db-wal").exists());
+        assert!(!base.join("app.db-shm").exists());
+        fs::remove_dir_all(&base).unwrap();
     }
 }

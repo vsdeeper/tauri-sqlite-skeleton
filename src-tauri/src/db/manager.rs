@@ -1,11 +1,27 @@
+use std::path::Path;
 use std::time::Duration;
 
+use sqlx::migrate::Migrator;
+use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode};
+use sqlx::{ConnectOptions, Connection};
 use tokio::sync::RwLock;
 
 use super::paths::DbTarget;
-use super::pool;
 use super::DbPool;
+use super::{inspect, pool};
 use crate::error::AppError;
+
+/// 编译期嵌入的迁移集合
+static MIGRATOR: Migrator = sqlx::migrate!("./migrations");
+
+/// 本应用能识别的最高 schema 版本；高于它的库在迁移时会报 VersionMissing
+pub fn supported_schema_version() -> u32 {
+    MIGRATOR
+        .iter()
+        .map(|migration| migration.version)
+        .max()
+        .unwrap_or(0) as u32
+}
 
 /// 数据库连接管理器：连接可能缺失，支持有界重试与后台重连，全程不 panic
 pub struct DbManager {
@@ -46,7 +62,7 @@ impl DbManager {
     async fn try_connect(&self) -> Result<DbPool, AppError> {
         let options = pool::options_for(&self.target);
         let pool = pool::build_pool(&self.target, options).await?;
-        sqlx::migrate!("./migrations").run(&pool).await?;
+        MIGRATOR.run(&pool).await?;
         Ok(pool)
     }
 
@@ -67,12 +83,32 @@ impl DbManager {
         sqlx::query("SELECT 1").execute(&pool).await.is_ok()
     }
 
-    /// 在主连接池执行 WAL checkpoint(TRUNCATE)，把 WAL 合回主库
-    pub async fn checkpoint(&self) -> Result<(), AppError> {
+    /// 当前库已应用的最大迁移版本
+    pub async fn schema_version(&self) -> Result<u32, AppError> {
         let pool = self.get_pool().await?;
-        sqlx::query("PRAGMA wal_checkpoint(TRUNCATE)")
+        Ok(inspect::schema_version(&pool).await?)
+    }
+
+    /// 用 VACUUM INTO 把当前库（含 WAL 中尚未合并的数据）导出为一致副本；目标文件必须不存在
+    pub async fn vacuum_into(&self, dest: &Path) -> Result<(), AppError> {
+        let pool = self.get_pool().await?;
+        sqlx::query("VACUUM INTO ?")
+            .bind(dest.to_string_lossy().into_owned())
             .execute(&pool)
             .await?;
+        Ok(())
+    }
+
+    /// 导出同步快照。VACUUM INTO 的产物是回滚日志模式，这里转成与主库一致的 WAL：
+    /// 否则换库后首次连接切换日志模式会改写文件头，快照的修改时间随之丢失
+    pub async fn export_snapshot(&self, dest: &Path) -> Result<(), AppError> {
+        self.vacuum_into(dest).await?;
+        let conn = SqliteConnectOptions::new()
+            .filename(dest)
+            .journal_mode(SqliteJournalMode::Wal)
+            .connect()
+            .await?;
+        conn.close().await?;
         Ok(())
     }
 
@@ -121,5 +157,16 @@ mod tests {
             manager.get_pool().await,
             Err(AppError::DbUnavailable)
         ));
+    }
+
+    #[tokio::test]
+    async fn migrated_memory_db_matches_supported_version() {
+        let manager = DbManager::new(DbTarget::Memory);
+        manager.connect().await.unwrap();
+        assert_eq!(
+            manager.schema_version().await.unwrap(),
+            supported_schema_version()
+        );
+        assert!(supported_schema_version() >= 1);
     }
 }

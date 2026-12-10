@@ -26,6 +26,7 @@ import {
   SNAPSHOT_LIST_LABEL,
   STEPS_LABEL,
 } from '../constants';
+import { formatSnapshotTime } from '../utils';
 import styles from './SyncConfirmModal.module.css';
 
 type Direction = 'push' | 'pull';
@@ -167,7 +168,9 @@ export default function SyncConfirmModal({
                 {PULL_TARGET_LABEL}
               </Typography.Text>
               {preview.latestSnapshot ? (
-                <Tag color="blue">{preview.latestSnapshot}</Tag>
+                <Tooltip title={preview.latestSnapshot}>
+                  <Tag color="blue">{formatSnapshotTime(preview.latestSnapshot)}</Tag>
+                </Tooltip>
               ) : (
                 <Typography.Text type="secondary">{EMPTY_TEXT}</Typography.Text>
               )}
@@ -184,7 +187,9 @@ export default function SyncConfirmModal({
                 rowKey={(name) => name}
                 itemRender={(name) => (
                   <div className={styles.snapshotRow}>
-                    <span>{name}</span>
+                    <Tooltip title={name}>
+                      <span>{formatSnapshotTime(name)}</span>
+                    </Tooltip>
                     <span className={styles.tags}>
                       {name === preview.latestSnapshot ? (
                         <Tag color="blue">{LATEST_TAG}</Tag>

@@ -1,14 +1,12 @@
 import { load, type Store } from '@tauri-apps/plugin-store';
-
-/** 本地设置文件名（存于 Tauri 应用数据目录） */
-const SETTINGS_FILE = 'settings.json';
+import { SETTINGS_FILE_NAME } from '@/lib/api/bindings/settingsConstants';
 
 let storePromise: Promise<Store> | null = null;
 
-/** 懒加载并复用同一个 Store 实例；autoSave 让写入后自动落盘 */
+/** 懒加载并复用同一个 Store 实例（文件位于应用数据目录）；autoSave 让写入后自动落盘 */
 function getStore(): Promise<Store> {
   if (!storePromise) {
-    storePromise = load(SETTINGS_FILE, { autoSave: true });
+    storePromise = load(SETTINGS_FILE_NAME, { autoSave: true });
   }
   return storePromise;
 }

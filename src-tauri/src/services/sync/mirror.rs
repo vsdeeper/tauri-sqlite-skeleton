@@ -3,7 +3,8 @@ use std::io;
 use std::path::Path;
 
 use crate::db::paths::{
-    DB_BACKUP_FILE_NAME, DB_FILE_NAME, DB_PARTIAL_FILE_NAME, SETTINGS_FILE_NAME, SYNC_FILE_NAME,
+    DB_BACKUP_FILE_NAME, DB_FILE_NAME, DB_PARTIAL_FILE_NAME, DB_SNAPSHOT_TMP_FILE_NAME,
+    SETTINGS_FILE_NAME, SYNC_FILE_NAME, SYNC_MARKER_FILE_NAME,
 };
 
 use super::snapshot;
@@ -16,13 +17,16 @@ pub fn mirror(src: &Path, dest: &Path) -> io::Result<()> {
     remove_extra(src, dest, true)
 }
 
-/// 根目录下由同步逻辑单独管理的条目名：主库及其副档、备份、同步数据、本机设置、库快照及其副档。
+/// 根目录下由同步逻辑单独管理的条目名：主库及其副档、备份、临时快照、同步数据、同步标记、
+/// 本机设置、库快照及其副档。
 fn is_managed_entry(name: &str) -> bool {
     if name == DB_FILE_NAME
         || name == SETTINGS_FILE_NAME
         || name == SYNC_FILE_NAME
+        || name == SYNC_MARKER_FILE_NAME
         || name == DB_BACKUP_FILE_NAME
         || name == DB_PARTIAL_FILE_NAME
+        || name == DB_SNAPSHOT_TMP_FILE_NAME
         || name == format!("{DB_FILE_NAME}-wal")
         || name == format!("{DB_FILE_NAME}-shm")
         || name == format!("{SYNC_FILE_NAME}.tmp")
@@ -104,6 +108,8 @@ mod tests {
         assert!(is_managed_entry("app-20261205-193045.db"));
         assert!(is_managed_entry("app-20261205-1930.db-wal"));
         assert!(is_managed_entry("app-20261205-1930.db-shm"));
+        assert!(is_managed_entry("app.db.snapshot"));
+        assert!(is_managed_entry(".app-sync"));
 
         assert!(!is_managed_entry("a.txt"));
         assert!(!is_managed_entry("app(1).db"));

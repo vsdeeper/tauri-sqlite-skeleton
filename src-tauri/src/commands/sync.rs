@@ -8,7 +8,7 @@ use crate::state::AppState;
 /// 读取同步数据（纯读，初始化与迁移在启动阶段完成）
 #[tauri::command]
 pub async fn get_sync_data(state: State<'_, AppState>) -> AppResult<SyncDataDto> {
-    sync::get_data(&state.resolved)
+    sync::get_data(&state.resolved).await
 }
 
 /// 更新云盘同步目录，校验通过后落盘
@@ -17,7 +17,7 @@ pub async fn set_sync_config(
     remote_data_dir: String,
     state: State<'_, AppState>,
 ) -> AppResult<SyncDataDto> {
-    sync::set_remote_dir(&state.resolved, &remote_data_dir)
+    sync::set_remote_dir(&state.resolved, remote_data_dir).await
 }
 
 /// 推送本机数据到云盘
@@ -38,5 +38,5 @@ pub async fn sync_pull(state: State<'_, AppState>) -> AppResult<SyncDataDto> {
 /// 读取同步预览（云盘快照实况 + 本次操作影响），只读不写
 #[tauri::command]
 pub async fn sync_preview(state: State<'_, AppState>) -> AppResult<SyncPreviewDto> {
-    sync::preview(&state.resolved)
+    sync::preview(&state.resolved).await
 }

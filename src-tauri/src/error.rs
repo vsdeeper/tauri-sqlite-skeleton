@@ -1,5 +1,6 @@
 use serde::Serialize;
 use thiserror::Error;
+use ts_rs::TS;
 
 /// 应用统一错误；命令返回时序列化为 `{ code, message }` 给前端
 #[derive(Debug, Error)]
@@ -20,17 +21,30 @@ pub enum AppError {
     Sync(String),
 }
 
+/// 稳定的错误码，经 ts-rs 生成前端联合类型，前端可按码决定提示、重试或引导
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export, export_to = "../../src/lib/api/bindings/ErrorCode.ts")]
+pub enum ErrorCode {
+    Database,
+    Migration,
+    Http,
+    Config,
+    InvalidArgument,
+    DbUnavailable,
+    Sync,
+}
+
 impl AppError {
-    /// 稳定的错误码，前端可按码决定提示、重试或引导
-    pub fn code(&self) -> &'static str {
+    pub fn code(&self) -> ErrorCode {
         match self {
-            AppError::Database(_) => "database",
-            AppError::Migration(_) => "migration",
-            AppError::Http(_) => "http",
-            AppError::Config(_) => "config",
-            AppError::InvalidArgument(_) => "invalid_argument",
-            AppError::DbUnavailable => "db_unavailable",
-            AppError::Sync(_) => "sync",
+            AppError::Database(_) => ErrorCode::Database,
+            AppError::Migration(_) => ErrorCode::Migration,
+            AppError::Http(_) => ErrorCode::Http,
+            AppError::Config(_) => ErrorCode::Config,
+            AppError::InvalidArgument(_) => ErrorCode::InvalidArgument,
+            AppError::DbUnavailable => ErrorCode::DbUnavailable,
+            AppError::Sync(_) => ErrorCode::Sync,
         }
     }
 }
@@ -46,8 +60,8 @@ impl Serialize for AppError {
         S: serde::Serializer,
     {
         #[derive(Serialize)]
-        struct Payload<'a> {
-            code: &'a str,
+        struct Payload {
+            code: ErrorCode,
             message: String,
         }
         Payload {
@@ -68,5 +82,11 @@ mod tests {
             serde_json::to_value(AppError::InvalidArgument("名称不能为空".to_string())).unwrap();
         assert_eq!(value["code"], "invalid_argument");
         assert_eq!(value["message"], "无效参数: 名称不能为空");
+    }
+
+    #[test]
+    fn serializes_multi_word_code_in_snake_case() {
+        let value = serde_json::to_value(AppError::DbUnavailable).unwrap();
+        assert_eq!(value["code"], "db_unavailable");
     }
 }

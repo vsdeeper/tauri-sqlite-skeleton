@@ -8,7 +8,7 @@ vi.mock('@tauri-apps/api/core', () => ({
 
 // 直接以文本引入后端注册表，避免测试依赖 Node fs，也避免前后端命令名各写一份
 import libRs from '../../../src-tauri/src/lib.rs?raw';
-import { call, Command, toErrorMessage } from './ipc';
+import { call, Command, IpcError, toErrorMessage } from './ipc';
 
 /** 从 generate_handler! 中提取后端命令名 */
 function backendCommands(source: string): string[] {
@@ -42,6 +42,26 @@ describe('ipc', () => {
       message: '同步错误: 云盘目录不存在',
     });
     await expect(call(Command.SyncPush)).rejects.toThrow('云盘目录不存在');
+  });
+
+  it('透传后端错误码，界面可按 code 分支', async () => {
+    invokeMock.mockRejectedValueOnce({
+      code: 'db_unavailable',
+      message: '数据库当前不可用，请稍后重试',
+    });
+    const error = await call(Command.ListItems).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(IpcError);
+    expect(error).toMatchObject({
+      code: 'db_unavailable',
+      message: '数据库当前不可用，请稍后重试',
+    });
+  });
+
+  it('非结构化错误的 code 为 null', async () => {
+    invokeMock.mockRejectedValueOnce('invalid args `input` for command `create_item`');
+    const error = await call(Command.CreateItem).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(IpcError);
+    expect((error as IpcError).code).toBeNull();
   });
 
   it('兼容字符串错误与 Error 实例', () => {

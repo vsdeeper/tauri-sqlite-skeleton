@@ -27,6 +27,7 @@ import {
 } from './constants';
 import SyncConfirmModal from './SyncConfirmModal';
 import styles from './SyncStatusCard.module.css';
+import { formatSnapshotTime } from './utils';
 
 dayjs.extend(relativeTime);
 dayjs.locale('zh-cn');
@@ -136,7 +137,7 @@ export default function SyncStatusCard() {
           <div className={styles.row}>
             <span className={styles.label}>{SNAPSHOT_LABEL}</span>
             <Typography.Text className={styles.value} ellipsis={{ tooltip: data.snapshotName }}>
-              {data.snapshotName}
+              {formatSnapshotTime(data.snapshotName)}
             </Typography.Text>
           </div>
         ) : null}

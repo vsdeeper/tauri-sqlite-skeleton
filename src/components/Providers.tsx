@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { hydrateStartupPrefs } from '@/components/startup';
+import { hydrateSettings } from '@/components/hydrate-settings';
 import { ThemeProvider, ThemedConfigProvider } from '@/components/theme';
 import { createQueryClient } from '@/lib/query/query-client';
 
@@ -9,7 +9,7 @@ export default function Providers({ children }: { children: React.ReactNode }) {
   const [queryClient] = useState(createQueryClient);
 
   useEffect(() => {
-    void hydrateStartupPrefs();
+    void hydrateSettings();
   }, []);
 
   return (

@@ -35,8 +35,9 @@ src/                      前端源码
 src-tauri/src/            Rust 后端源码
   commands/               Tauri 命令，仅做参数接收与转发
   services/               领域服务：业务编排与校验；sync/ 为同步编排（push/pull/镜像/快照）
-  db/                     连接管理、连接池、实体与仓储
+  db/                     连接管理、连接池、迁移、库文件只读检查、实体与仓储
   dto/                    跨 IPC 边界 DTO，与 DB 实体解耦（item / sync / health / startup）
+  settings.rs             settings.json 只读访问：启动时读取 startup 分组
   system_tray.rs          系统托盘壳层：图标生命周期、关闭到托盘、启动显隐
   autostart.rs            开机自启壳层：按设置同步系统自启状态
   http/                   reqwest 客户端封装
@@ -121,7 +122,8 @@ cargo test               # 同时生成 ts-rs 绑定到 src/lib/api/bindings
 ## 本机设置
 
 - 本机 UI 偏好存放在应用数据根目录的 `settings.json`（tauri-plugin-store），顶层分组与设置弹窗分组一一对应：`appearance`（`themeMode`）、`startup`（`autostart` / `closeToTray` / `startInTray`）；顶层键集中在 `src/lib/store/keys.ts`，分组内局部更新用 `patchSetting`。
-- `settings.json` 只由前端写入；Rust 仅在启动时只读 `startup` 分组（键名常量 `STARTUP_SETTINGS_KEY` 须与前端 `SETTINGS_KEYS.startup` 一致），变更经 `apply_startup_prefs` 命令下发。
+- `settings.json` 只由前端写入；Rust 仅在启动时经 `settings.rs` 只读 `startup` 分组，变更经 `apply_startup_prefs` 命令下发。文件名与 `startup` 键名以 Rust 为唯一来源，`cargo test` 生成 `bindings/settingsConstants.ts` 供前端引用。
+- 主题与启动偏好在 `Providers` 中经 `hydrateSettings` 统一读盘，重复触发只执行一次。
 - 开机自启以 `startup.autostart` 为准，由 Rust（`autostart.rs`）在启动与设置变更时同步到系统，系统状态已一致时不写；debug 构建跳过，避免开发版被注册自启。
 - `startup` 默认值只在 Rust `StartupPrefsDto::default` 定义，`cargo test` 生成 `bindings/startupPrefsDefault.ts` 供前端引用；读不到或结构不合法时回落默认值。
 - `sync.json` 由 Rust 写入且换库时要关池，与 `settings.json` 分文件，保持每个文件单一写入方。
@@ -130,15 +132,19 @@ cargo test               # 同时生成 ts-rs 绑定到 src/lib/api/bindings
 
 - 同步只在工作台「数据同步」卡片触发，经 IPC 命令（`sync_push` / `sync_pull` / `sync_preview`）调用后端；数据目录解析与主应用共用 `db::paths::resolve_paths`，同步编排在 `services::sync`。
 - 同步数据统一存放在应用数据根目录的 `sync.json`（持久化结构 `services::sync::data::SyncData`，跨 IPC 用 `dto::sync::SyncDataDto`）：云盘目录 `remoteDataDir` + 最近一次同步的方向、结果、时间、快照名、schema 版本与错误信息；`sync.json` 用临时文件 + rename 原子写。
-- 同步覆盖整个数据目录：非受管文件与子目录递归镜像（目标多余项删除）；主库、`sync.json`、`settings.json`（本机 UI 偏好）、`app.db.bak`、`app.db.partial`、快照及其副档为受管项，镜像时两侧跳过。
-- push 先 `checkpoint` 把 WAL 合回主库，再镜像文件并把主库复制为带时间戳快照 `app-YYYYMMDD-HHmm.db`（不覆盖、冲突带秒/序号），云盘只保留最近 3 份；成功时记录本次 schema 版本（`_sqlx_migrations` 最大版本）。
-- pull 先做 schema 护栏（云端版本高于本机直接拒绝），把本机库备份为 `app.db.bak`，再关闭连接池释放 Windows 文件占用，镜像后取最新快照（云盘无快照时拒绝拉取），先写 `.partial` 再 rename 替换本地库，最后确保重连；失败信息带备份路径，可手工回滚。
-- 成功与失败都写回 `sync.json`，失败再把原错误返回前端提示；push/pull 由 `AppState.sync_guard` 串行化，避免关池与换库被并发触发。
+- `sync.json` 是本机私有文件、不上云盘（云盘路径因机器而异）；云端快照的 schema 版本只从快照文件本身读取，不另建云端清单。
+- 云盘目录校验：绝对路径、非磁盘根目录、与应用数据目录互不包含；首次选定时必须是空文件夹并写入标记 `.app-sync`，已带标记的目录（如换电脑后指向已有同步目录）直接复用，含本应用快照但无标记的目录（之前同步过）补写标记。push/pull 只对带标记的目录镜像，缺标记直接拒绝，避免误选目录后被镜像删除。
+- 同步覆盖整个数据目录：非受管文件与子目录递归镜像（目标多余项删除）；主库及其副档、`sync.json`、`settings.json`（本机 UI 偏好）、`.app-sync`、`app.db.bak`、`app.db.partial`、`app.db.snapshot`、快照及其副档为受管项，镜像时两侧跳过。
+- push 用 `VACUUM INTO` 在本地生成一致快照 `app.db.snapshot`（含 WAL 中未合并的数据，推送期间写入不会撕裂快照），并转为 WAL 日志模式与主库一致（否则换库后首次连接改写文件头，快照修改时间丢失）；再镜像文件，把快照直接复制为 `app-YYYYMMDD-HHmm.db`（系统本地时间，界面按文件名时间原样显示；不覆盖、冲突带秒/序号；不用临时名 + rename，云盘客户端会把瞬间消失的临时文件记成上传失败，半截快照由拉取前的 quick_check 拦下），云盘只保留最近 3 份；成功时记录本次 schema 版本。
+- pull 先把最新快照复制为本地 `app.db.partial`，以只读 + immutable 打开检查 `PRAGMA quick_check` 与 schema 版本（高于本应用迁移集合的最高版本直接拒绝），校验不通过时本地库完全不动；通过后把本机库备份为 `app.db.bak`（连接可用时用 `VACUUM INTO`），关闭连接池释放 Windows 文件占用，镜像云盘文件，清理残留 `-wal`/`-shm` 后 rename 替换本地库，最后确保重连；失败信息带备份路径，可手工回滚。换库后本地库沿用快照的修改时间，同步预览据此比较新旧。
+- 同步涉及云盘目录的文件 IO 都经 `spawn_blocking` 在阻塞线程池执行，避免云盘占位符按需下载卡住 async worker。
+- 成功与失败都写回 `sync.json`，失败再把原错误返回前端提示；push/pull 由 `AppState.sync_guard` 串行化，避免关池与换库被并发触发；关窗、托盘退出等所有退出路径在 `RunEvent::ExitRequested` 中等待同步闸门释放后再退出。
 
 ## 共享类型
 
 - Rust DTO 用 `ts-rs` 生成 TS 类型，`cargo test` 时写入 `src/lib/api/bindings/`；枚举也必须在 `#[ts(export_to = ...)]` 指向同一目录，禁止再生成 `src-tauri/bindings/`。
-- 除 DTO 类型外，Rust 侧默认值也经测试生成到同一目录（如 `startupPrefsDefault.ts`），同样禁止手改。
+- 除 DTO 类型外，Rust 侧默认值与常量也经测试生成到同一目录（如 `startupPrefsDefault.ts`、`settingsConstants.ts`），同样禁止手改。
+- 后端错误统一序列化为 `{ code, message }`，`code` 为 `ErrorCode` 枚举（生成 `ErrorCode.ts`）；前端 `call` 抛出 `IpcError`，界面可按 `error.code` 分支处理。
 - 生成目录已被 Prettier/Oxlint 忽略；CI 会校验绑定无漂移，改 DTO 后必须重新生成并提交。
 
 ## 提交约定

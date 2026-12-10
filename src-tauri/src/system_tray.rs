@@ -1,24 +1,18 @@
 //! 系统托盘壳层接线：图标生命周期、关闭到托盘、启动显隐。
 
-use std::fs;
-use std::path::Path;
 use std::sync::Mutex;
 
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, Window, WindowEvent};
 
-use crate::db::paths::SETTINGS_FILE_NAME;
 use crate::dto::startup::StartupPrefsDto;
 use crate::error::{AppError, AppResult};
-use crate::state::AppState;
 
 const MENU_SHOW: &str = "tray-show";
 const MENU_QUIT: &str = "tray-quit";
 /// 固定托盘 id，按 id 查资源表判重，避免重复创建出双图标
 const TRAY_ID: &str = "main-tray";
-/// settings.json 中启动与关闭偏好的顶层键，需与前端 SETTINGS_KEYS.startup 一致
-const STARTUP_SETTINGS_KEY: &str = "startup";
 
 /// 托盘运行时状态：当前偏好 + 本地图标句柄
 pub struct TrayState {
@@ -40,25 +34,6 @@ impl TrayState {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
-}
-
-/// 从 settings.json 读取启动与关闭偏好；文件或字段缺失时用默认值
-pub fn load_prefs(data_dir: &Path) -> StartupPrefsDto {
-    let path = data_dir.join(SETTINGS_FILE_NAME);
-    let Ok(raw) = fs::read_to_string(path) else {
-        return StartupPrefsDto::default();
-    };
-    parse_prefs_json(&raw)
-}
-
-fn parse_prefs_json(raw: &str) -> StartupPrefsDto {
-    let Ok(value) = serde_json::from_str::<serde_json::Value>(raw) else {
-        return StartupPrefsDto::default();
-    };
-    value
-        .get(STARTUP_SETTINGS_KEY)
-        .and_then(|startup| serde_json::from_value::<StartupPrefsDto>(startup.clone()).ok())
-        .unwrap_or_default()
 }
 
 /// 启动时挂载状态、建托盘，并决定是否显示主窗口
@@ -158,40 +133,7 @@ fn build_tray(app: &AppHandle) -> AppResult<TrayIcon> {
         .map_err(|err| AppError::Config(err.to_string()))
 }
 
-/// 退出前等待同步闸门，避免 pull 换库中途被掐断
+/// 同步进行中的退出由 lib.rs 的 ExitRequested 处理统一等待
 fn quit_app(app: &AppHandle) {
-    let handle = app.clone();
-    tauri::async_runtime::spawn(async move {
-        if let Some(state) = handle.try_state::<AppState>() {
-            let _guard = state.sync_guard.lock().await;
-        }
-        handle.exit(0);
-    });
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn parse_missing_startup_uses_defaults() {
-        let prefs = parse_prefs_json(r#"{"appearance":{"themeMode":"dark"}}"#);
-        assert_eq!(prefs, StartupPrefsDto::default());
-    }
-
-    #[test]
-    fn parse_invalid_json_uses_defaults() {
-        let prefs = parse_prefs_json("not-json");
-        assert_eq!(prefs, StartupPrefsDto::default());
-    }
-
-    #[test]
-    fn parse_startup_object() {
-        let prefs = parse_prefs_json(
-            r#"{"startup":{"autostart":false,"closeToTray":false,"startInTray":true}}"#,
-        );
-        assert!(!prefs.autostart);
-        assert!(!prefs.close_to_tray);
-        assert!(prefs.start_in_tray);
-    }
+    app.exit(0);
 }

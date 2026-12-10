@@ -8,7 +8,8 @@ pub const SNAPSHOT_KEEP: usize = 3;
 const PREFIX: &str = "app-";
 const SUFFIX: &str = ".db";
 
-/// 生成快照文件名；with_seconds 为真时带秒，用于避开同一分钟已存在的文件
+/// 生成快照文件名；with_seconds 为真时带秒，用于避开同一分钟已存在的文件。
+/// 用系统本地时区，文件名时间与系统时钟显示一致；名称同时是排序键，跨时区机器混用时排序以各自本地时间为准
 pub fn snapshot_file_name(with_seconds: bool) -> String {
     let now = Local::now();
     let body = if with_seconds {

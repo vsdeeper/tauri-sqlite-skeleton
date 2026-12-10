@@ -8,10 +8,14 @@ pub const DB_FILE_NAME: &str = "app.db";
 pub const DB_BACKUP_FILE_NAME: &str = "app.db.bak";
 /// pull 换库时的临时文件
 pub const DB_PARTIAL_FILE_NAME: &str = "app.db.partial";
+/// push 时用 VACUUM INTO 在本地生成的一致性快照，复制到云盘后删除
+pub const DB_SNAPSHOT_TMP_FILE_NAME: &str = "app.db.snapshot";
 /// 同步数据文件名（云盘目录配置 + 最近同步状态）
 pub const SYNC_FILE_NAME: &str = "sync.json";
 /// 前端设置文件名（plugin-store），属于本机偏好，不参与同步
 pub const SETTINGS_FILE_NAME: &str = "settings.json";
+/// 云盘同步目录标记：只有带标记的目录才允许镜像，防止误选目录后被镜像删除
+pub const SYNC_MARKER_FILE_NAME: &str = ".app-sync";
 
 /// 数据库目标：文件库或内存库（测试用）
 #[derive(Debug, Clone, PartialEq, Eq)]

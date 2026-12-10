@@ -12,7 +12,7 @@ use super::engine::read_dir_names;
 use super::snapshot;
 
 /// 读取云盘同步预览：目录缺失时不报错，用标志位返回，由弹窗提示并禁用确认
-pub fn preview(paths: &ResolvedPaths) -> AppResult<SyncPreviewDto> {
+pub(super) fn preview(paths: &ResolvedPaths) -> AppResult<SyncPreviewDto> {
     let data = SyncData::load(&paths.sync_path);
     let remote_dir = PathBuf::from(data.remote_data_dir.trim());
     let remote_dir_exists = remote_dir.is_dir();

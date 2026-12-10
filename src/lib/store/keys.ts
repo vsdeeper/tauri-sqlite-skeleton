@@ -1,8 +1,10 @@
+import { STARTUP_SETTINGS_KEY } from '@/lib/api/bindings/settingsConstants';
+
 /**
  * settings.json 顶层键，与设置弹窗分组一一对应。
- * startup 需与 Rust system_tray 的 STARTUP_SETTINGS_KEY 一致。
+ * startup 会被 Rust 启动时读取，键名由 cargo test 从 Rust 生成。
  */
 export const SETTINGS_KEYS = {
   appearance: 'appearance',
-  startup: 'startup',
+  startup: STARTUP_SETTINGS_KEY,
 } as const;

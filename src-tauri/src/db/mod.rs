@@ -1,3 +1,4 @@
+pub mod inspect;
 pub mod items;
 pub mod manager;
 pub mod models;

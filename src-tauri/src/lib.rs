@@ -5,6 +5,7 @@ pub mod dto;
 pub mod error;
 pub mod http;
 pub mod services;
+pub mod settings;
 pub mod state;
 pub mod system_tray;
 
@@ -16,7 +17,7 @@ use db::manager::DbManager;
 use db::paths::resolve_paths;
 use reqwest::Client;
 use state::AppState;
-use tauri::Manager;
+use tauri::{AppHandle, ExitRequestApi, Manager, RunEvent};
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 use tracing_subscriber::{fmt, EnvFilter};
@@ -50,7 +51,7 @@ pub fn run() {
             let base_dir = app.path().app_data_dir()?;
             let resolved = resolve_paths(&base_dir)?;
 
-            let startup_prefs = system_tray::load_prefs(&resolved.data_dir);
+            let startup_prefs = settings::load_startup_prefs(&resolved.data_dir);
             autostart::apply(app.handle(), startup_prefs.autostart);
             if let Err(err) = system_tray::init(app.handle(), startup_prefs) {
                 tracing::warn!("系统托盘初始化失败: {err}");
@@ -90,8 +91,32 @@ pub fn run() {
             sync_preview,
             apply_startup_prefs
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|app, event| {
+            if let RunEvent::ExitRequested { code, api, .. } = event {
+                hold_exit_during_sync(app, code, &api);
+            }
+        });
+}
+
+/// 关窗、托盘退出等所有退出路径统一在这里拦截：同步进行中先阻止退出，
+/// 等同步闸门释放后再退出，避免 pull 换库中途被掐断
+fn hold_exit_during_sync(app: &AppHandle, code: Option<i32>, api: &ExitRequestApi) {
+    let Some(state) = app.try_state::<AppState>() else {
+        return;
+    };
+    if state.sync_guard.try_lock().is_ok() {
+        return;
+    }
+    api.prevent_exit();
+    let handle = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let state = handle.state::<AppState>();
+        // 必须先释放闸门再 exit，否则再次触发的 ExitRequested 会继续拦截
+        drop(state.sync_guard.lock().await);
+        handle.exit(code.unwrap_or(0));
+    });
 }
 
 /// 日志同时写文件与 stdout：release 下 Windows 没有控制台，只有文件日志能用于排障
