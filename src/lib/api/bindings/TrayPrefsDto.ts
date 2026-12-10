@@ -3,4 +3,4 @@
 /**
  * 系统托盘本机偏好；由 ts-rs 生成前端类型，与 settings.json 的 tray 字段对齐
  */
-export type TrayPrefsDto = { enabled: boolean, closeToTray: boolean, startInTray: boolean, };
+export type TrayPrefsDto = { closeToTray: boolean, startInTray: boolean, };

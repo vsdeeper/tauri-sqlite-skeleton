@@ -15,7 +15,7 @@ use crate::state::AppState;
 
 const MENU_SHOW: &str = "tray-show";
 const MENU_QUIT: &str = "tray-quit";
-/// 固定托盘 id，便于按 id 从资源表移除；仅 drop 本地句柄不会清掉 build 时注册的那份
+/// 固定托盘 id，按 id 查资源表判重，避免重复创建出双图标
 const TRAY_ID: &str = "main-tray";
 
 /// 托盘运行时状态：当前偏好 + 本地图标句柄
@@ -59,10 +59,8 @@ fn parse_prefs_json(raw: &str) -> TrayPrefsDto {
         .unwrap_or_default()
 }
 
-/// 启动时挂载状态、按需建托盘，并决定是否显示主窗口
+/// 启动时挂载状态、建托盘，并决定是否显示主窗口
 pub fn init(app: &AppHandle, prefs: TrayPrefsDto) -> AppResult<()> {
-    // 先取出判定用字段，再 manage（避免分析器把后续 prefs 当成已 move）
-    let tray_enabled = prefs.enabled;
     let start_in_tray = prefs.start_in_tray;
     app.manage(TrayState::new(prefs));
     // 菜单事件挂一次即可；若挂在每次 build 上会向全局 listener 列表累加
@@ -71,38 +69,26 @@ pub fn init(app: &AppHandle, prefs: TrayPrefsDto) -> AppResult<()> {
         id if *id == MENU_QUIT => quit_app(app),
         _ => {}
     });
-    if tray_enabled {
-        ensure_tray(app)?;
-    }
-    // visible:false 启动；仅在「启用且启动隐藏」时保持隐藏
-    let should_show = matches!((tray_enabled, start_in_tray), (false, _) | (true, false));
-    if should_show {
+    ensure_tray(app)?;
+    // visible:false 启动；静默启动时保持隐藏，只留托盘入口
+    if !start_in_tray {
         show_main_window(app);
     }
     Ok(())
 }
 
-/// 应用新偏好：更新内存、创建或销毁托盘；关闭托盘时先拉起主窗口
+/// 应用新偏好：只更新内存，关闭行为与下次启动显隐据此判断
 pub fn apply_prefs(app: &AppHandle, prefs: TrayPrefsDto) -> AppResult<()> {
     let state = app.state::<TrayState>();
-    {
-        let mut guard = state
-            .prefs
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        *guard = prefs;
-    }
-
-    if prefs.enabled {
-        ensure_tray(app)?;
-    } else {
-        show_main_window(app);
-        destroy_tray(app);
-    }
+    let mut guard = state
+        .prefs
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    *guard = prefs;
     Ok(())
 }
 
-/// 关闭请求：启用且关闭到托盘时拦截并隐藏，否则走默认关闭
+/// 关闭请求：开启关闭到托盘时拦截并隐藏，否则走默认关闭
 pub fn handle_window_event(window: &Window, event: &WindowEvent) {
     let WindowEvent::CloseRequested { api, .. } = event else {
         return;
@@ -111,7 +97,7 @@ pub fn handle_window_event(window: &Window, event: &WindowEvent) {
         return;
     };
     let prefs = state.prefs();
-    if prefs.enabled && prefs.close_to_tray {
+    if prefs.close_to_tray {
         api.prevent_close();
         let _ = window.hide();
     }
@@ -136,19 +122,6 @@ fn ensure_tray(app: &AppHandle) -> AppResult<()> {
     }
     *icon = Some(build_tray(app)?);
     Ok(())
-}
-
-/// 同时清本地句柄与资源表条目，避免 OS 托盘图标残留后再次创建变成双图标
-fn destroy_tray(app: &AppHandle) {
-    let state = app.state::<TrayState>();
-    {
-        let mut icon = state
-            .icon
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        *icon = None;
-    }
-    let _ = app.remove_tray_by_id(TRAY_ID);
 }
 
 fn build_tray(app: &AppHandle) -> AppResult<TrayIcon> {
@@ -215,7 +188,6 @@ mod tests {
         let prefs = parse_prefs_json(
             r#"{"tray":{"enabled":false,"closeToTray":false,"startInTray":true}}"#,
         );
-        assert!(!prefs.enabled);
         assert!(!prefs.close_to_tray);
         assert!(prefs.start_in_tray);
     }

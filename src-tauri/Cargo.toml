@@ -46,6 +46,8 @@ tracing-appender = "0.2"
 ts-rs = { version = "10.1.0", features = ["chrono-impl"] }
 # 桌面端单实例：双开会同时操作同一份库与同步目录
 tauri-plugin-single-instance = "2"
+# 设置页「开机启动」：读写系统自启注册（Windows 为注册表 Run 项）
+tauri-plugin-autostart = "2"
 
 [features]
 # 生产构建使用，DO NOT REMOVE

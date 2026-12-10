@@ -4,7 +4,5 @@ import type { ReactNode } from 'react';
 export type SettingsRow = {
   key: string;
   label: string;
-  /** 控件不可用时标签置灰 */
-  disabled?: boolean;
   control: ReactNode;
 };

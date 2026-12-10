@@ -18,9 +18,7 @@ export default function SettingsSection({ title, rows }: SettingsSectionProps) {
         rowHoverable={false}
         itemRender={(row) => (
           <Flex align="center" justify="space-between" gap={12}>
-            <Typography.Text type={row.disabled ? 'secondary' : undefined}>
-              {row.label}
-            </Typography.Text>
+            <Typography.Text>{row.label}</Typography.Text>
             {row.control}
           </Flex>
         )}

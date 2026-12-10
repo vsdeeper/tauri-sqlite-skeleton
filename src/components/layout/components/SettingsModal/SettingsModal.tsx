@@ -5,6 +5,7 @@ import type { TrayPrefs } from '@/components/tray';
 import { SETTINGS_MODAL_WIDTH } from '../../constants';
 import SettingsSection from './components/SettingsSection';
 import { THEME_OPTIONS } from './constants';
+import { useAutostart } from './hooks/use-autostart';
 import type { SettingsRow } from './types';
 import styles from './SettingsModal.module.css';
 
@@ -17,6 +18,7 @@ type SettingsModalProps = {
 export default function SettingsModal({ open, onClose }: SettingsModalProps) {
   const { preference, setMode } = useThemeMode();
   const { prefs, setPrefs } = useTrayPrefs();
+  const autostart = useAutostart(open);
 
   const patchTray = (patch: Partial<TrayPrefs>) => {
     void setPrefs({ ...prefs, ...patch });
@@ -32,30 +34,32 @@ export default function SettingsModal({ open, onClose }: SettingsModalProps) {
 
   const trayRows: SettingsRow[] = [
     {
-      key: 'enabled',
-      label: '启用系统托盘',
-      control: <Switch checked={prefs.enabled} onChange={(enabled) => patchTray({ enabled })} />,
+      key: 'autostart',
+      label: '开机启动',
+      control: (
+        <Switch
+          checked={autostart.enabled}
+          loading={autostart.loading}
+          onChange={(checked) => autostart.toggle(checked)}
+        />
+      ),
     },
     {
       key: 'closeToTray',
-      label: '关闭窗口时最小化到托盘',
-      disabled: !prefs.enabled,
+      label: '关闭时最小化到托盘',
       control: (
         <Switch
           checked={prefs.closeToTray}
-          disabled={!prefs.enabled}
           onChange={(closeToTray) => patchTray({ closeToTray })}
         />
       ),
     },
     {
       key: 'startInTray',
-      label: '启动时隐藏到托盘',
-      disabled: !prefs.enabled,
+      label: '静默启动',
       control: (
         <Switch
           checked={prefs.startInTray}
-          disabled={!prefs.enabled}
           onChange={(startInTray) => patchTray({ startInTray })}
         />
       ),

@@ -36,7 +36,7 @@ describe('tray store', () => {
   });
 
   it('hydrate 读取合法偏好并同步 Rust', async () => {
-    const stored = { enabled: false, closeToTray: true, startInTray: true };
+    const stored = { closeToTray: false, startInTray: true };
     getSettingMock.mockResolvedValueOnce(stored);
 
     const listener = vi.fn();
@@ -51,8 +51,16 @@ describe('tray store', () => {
     unsubscribe();
   });
 
+  it('hydrate 丢弃旧版本遗留的 enabled 字段', async () => {
+    getSettingMock.mockResolvedValueOnce({ enabled: false, closeToTray: true, startInTray: true });
+
+    await hydrateTrayPrefs();
+
+    expect(getTrayPrefs()).toEqual({ closeToTray: true, startInTray: true });
+  });
+
   it('hydrate 遇到非法值时回退默认', async () => {
-    getSettingMock.mockResolvedValueOnce({ enabled: 'yes' });
+    getSettingMock.mockResolvedValueOnce({ closeToTray: 'yes' });
 
     await hydrateTrayPrefs();
 
@@ -62,7 +70,7 @@ describe('tray store', () => {
 
   it('setTrayPrefs 落盘并通知 Rust', async () => {
     await hydrateTrayPrefs();
-    const next = { enabled: true, closeToTray: false, startInTray: false };
+    const next = { closeToTray: false, startInTray: true };
 
     await setTrayPrefs(next);
 

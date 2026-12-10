@@ -56,7 +56,7 @@ describe('类型化 api 封装', () => {
 
   it('tray 调用对应命令与参数', async () => {
     invokeMock.mockResolvedValue(undefined);
-    const prefs = { enabled: true, closeToTray: false, startInTray: true };
+    const prefs = { closeToTray: false, startInTray: true };
     await applyTrayPrefs(prefs);
     expect(invokeMock).toHaveBeenLastCalledWith('apply_tray_prefs', { prefs });
   });
