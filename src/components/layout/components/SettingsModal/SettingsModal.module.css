@@ -2,19 +2,3 @@
 .content {
   padding-block: 12px;
 }
-
-/* 压过 Title 默认 margin，版块标题用 h5 字号与正文拉开层次 */
-.content .sectionTitle {
-  margin: 0;
-}
-
-.description {
-  margin: 6px 0 12px;
-  font-size: var(--app-font-size-sm);
-  line-height: var(--app-line-height-sm);
-}
-
-.sectionDivider {
-  margin-block: 20px;
-  border-color: var(--app-color-border-secondary);
-}

@@ -41,7 +41,10 @@ describe('SettingsModal', () => {
   it('展示主题与托盘配置', () => {
     renderModal();
 
-    expect(screen.getByText('外观主题')).toBeInTheDocument();
+    expect(screen.getByText('外观')).toBeInTheDocument();
+    expect(screen.getByText('明暗')).toBeInTheDocument();
+    expect(screen.queryByText('选择浅色、深色或跟随系统外观')).not.toBeInTheDocument();
+    expect(screen.queryByText('控制托盘图标与窗口关闭、启动时的行为')).not.toBeInTheDocument();
     expect(screen.getByText('浅色')).toBeInTheDocument();
     expect(screen.getByText('深色')).toBeInTheDocument();
     expect(screen.getByText('跟随系统')).toBeInTheDocument();

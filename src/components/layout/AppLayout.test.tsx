@@ -63,6 +63,6 @@ describe('AppLayout', () => {
     const user = userEvent.setup();
     renderLayout();
     await user.click(screen.getByRole('button', { name: /设置/ }));
-    expect(await screen.findByText('外观主题')).toBeInTheDocument();
+    expect(await screen.findByText('明暗')).toBeInTheDocument();
   });
 });

@@ -5,7 +5,7 @@ import type { MenuItemConfig, MenuKey } from './types';
 export const SIDER_WIDTH = 232;
 
 /** 设置弹窗宽度 */
-export const SETTINGS_MODAL_WIDTH = 480;
+export const SETTINGS_MODAL_WIDTH = 560;
 
 /** 品牌区应用名 */
 export const APP_NAME = 'Tauri SQLite 骨架';
