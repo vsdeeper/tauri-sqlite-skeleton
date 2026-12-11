@@ -43,6 +43,7 @@ src-tauri/src/            Rust 后端源码
   app_info.rs             应用级常量（应用名），窗口标题、托盘与前端品牌区共用
   settings.rs             settings.json 只读访问：启动时读取 startup 分组
   system_tray.rs          系统托盘壳层：图标生命周期、关闭到托盘、启动显隐
+  title_bar.rs            标题栏壳层：按主题设置 Windows 11 标题栏底色与文字色（DWM），Windows 10 保持系统亮/暗色；配色来自 `design-tokens` 的 `titleBarColors`
   autostart.rs            开机自启壳层：按设置同步系统自启状态
   http/                   reqwest 客户端封装
   error/ state/           统一错误、托管状态

@@ -1,4 +1,5 @@
-import { setWindowTheme } from '@/lib/api';
+import { setTitleBarColor, setWindowTheme } from '@/lib/api';
+import { titleBarColors } from '@/lib/design-tokens';
 import { SETTINGS_KEYS } from '@/lib/store/keys';
 import { getSetting, patchSetting } from '@/lib/store/settings-store';
 import type { ResolvedThemeMode, ThemeMode } from '@/types/theme';
@@ -29,12 +30,22 @@ function handleSystemThemeChange(): void {
   if (next === resolvedMode) return;
   resolvedMode = next;
   applyThemeToDom('system');
+  syncTitleBarColor();
   notify();
 }
 
-/** 系统标题栏随偏好切换；system 传 null 由 Tauri 自行跟随系统，无需在 matchMedia 回调里再同步 */
+/** 标题栏底色按实际生效主题取色；system 下系统明暗变化时也要重新下发 */
+function syncTitleBarColor(): void {
+  void setTitleBarColor(titleBarColors[resolvedMode]);
+}
+
+/**
+ * 系统标题栏随偏好切换：明暗交给 setTheme（system 传 null 由 Tauri 跟随系统，Windows 10 也生效），
+ * 底色在 Windows 11 上再覆盖为主题色；须在 resolvedMode 更新后调用
+ */
 function syncWindowTheme(pref: ThemeMode): void {
   void setWindowTheme(pref === 'system' ? null : pref);
+  syncTitleBarColor();
 }
 
 /** 幂等同步 matchMedia 监听：进入 system 挂载，离开移除 */

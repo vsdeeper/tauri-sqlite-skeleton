@@ -15,6 +15,7 @@ export const Command = {
   SyncPull: 'sync_pull',
   SyncPreview: 'sync_preview',
   ApplyStartupPrefs: 'apply_startup_prefs',
+  SetTitleBarColor: 'set_title_bar_color',
 } as const;
 
 /** 命令名联合类型，写错命令名在编译期就会报错 */

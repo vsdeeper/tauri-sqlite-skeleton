@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { setWindowTheme } from '@/lib/api/window';
+import { setTitleBarColor, setWindowTheme } from '@/lib/api/window';
+import { titleBarColors } from '@/lib/design-tokens';
 import { getSetting, patchSetting } from '@/lib/store/settings-store';
 import {
   getHydrated,
@@ -80,5 +81,18 @@ describe('theme store', () => {
 
     setThemeMode('system');
     expect(setWindowTheme).toHaveBeenLastCalledWith(null);
+  });
+
+  it('标题栏底色按实际生效主题取色', async () => {
+    vi.mocked(getSetting).mockResolvedValueOnce({ themeMode: 'dark' });
+    await hydrateThemeMode();
+    expect(setTitleBarColor).toHaveBeenLastCalledWith(titleBarColors.dark);
+
+    setThemeMode('light');
+    expect(setTitleBarColor).toHaveBeenLastCalledWith(titleBarColors.light);
+
+    // setup-dom 的 matchMedia 桩固定 matches=false，system 解析为 light
+    setThemeMode('system');
+    expect(setTitleBarColor).toHaveBeenLastCalledWith(titleBarColors.light);
   });
 });

@@ -10,6 +10,7 @@ import { dbStatus } from './health';
 import { createItem, deleteItem, listItems } from './items';
 import { getSyncData, getSyncPreview, pullSync, pushSync, setSyncConfig } from './sync';
 import { applyStartupPrefs } from './startup';
+import { setTitleBarColor } from './window';
 
 describe('类型化 api 封装', () => {
   beforeEach(() => {
@@ -59,5 +60,15 @@ describe('类型化 api 封装', () => {
     const prefs = { autostart: false, closeToTray: false, startInTray: true };
     await applyStartupPrefs(prefs);
     expect(invokeMock).toHaveBeenLastCalledWith('apply_startup_prefs', { prefs });
+  });
+
+  it('window 下发标题栏配色，失败时静默', async () => {
+    const colors = { caption: '#0d0d0d', text: '#ffffff' };
+    invokeMock.mockResolvedValue(undefined);
+    await setTitleBarColor(colors);
+    expect(invokeMock).toHaveBeenLastCalledWith('set_title_bar_color', colors);
+
+    invokeMock.mockRejectedValue('not in tauri');
+    await expect(setTitleBarColor(colors)).resolves.toBeUndefined();
   });
 });

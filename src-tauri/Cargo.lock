@@ -4369,6 +4369,7 @@ dependencies = [
  "tracing-subscriber",
  "ts-rs",
  "uuid",
+ "windows",
 ]
 
 [[package]]

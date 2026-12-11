@@ -11,11 +11,13 @@ pub mod services;
 pub mod settings;
 pub mod state;
 pub mod system_tray;
+pub mod title_bar;
 
 use commands::health::db_status;
 use commands::items::{create_item, delete_item, list_items};
 use commands::startup::apply_startup_prefs;
 use commands::sync::{get_sync_data, set_sync_config, sync_preview, sync_pull, sync_push};
+use commands::window::set_title_bar_color;
 use db::manager::DbManager;
 use db::paths::resolve_paths;
 use reqwest::Client;
@@ -99,7 +101,8 @@ pub fn run() {
             sync_push,
             sync_pull,
             sync_preview,
-            apply_startup_prefs
+            apply_startup_prefs,
+            set_title_bar_color
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

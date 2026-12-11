@@ -6,7 +6,7 @@ import type { ThemeConfig } from 'antd';
  *
  * @see https://ant.design/docs/react/customize-theme-cn#token
  */
-export const seedTokens: ThemeConfig['token'] = {
+export const seedTokens = {
   // ===== 品牌色 =====
   colorPrimary: '#1677ff',
 
@@ -36,15 +36,15 @@ export const seedTokens: ThemeConfig['token'] = {
 
   // ===== 动效 =====
   motion: true,
-};
+} satisfies ThemeConfig['token'];
 
 /**
  * 暗色种子 Token
  * 仅覆盖极性反转的背景/前景种子色，其余复用 light，别名 token 由 darkAlgorithm 派生
  */
-export const darkSeedTokens: ThemeConfig['token'] = {
+export const darkSeedTokens = {
   ...seedTokens,
   colorBgBase: '#141414',
   colorTextBase: '#ffffff',
   colorBgLayout: '#0d0d0d',
-};
+} satisfies ThemeConfig['token'];

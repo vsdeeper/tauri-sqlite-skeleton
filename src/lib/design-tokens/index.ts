@@ -1,6 +1,13 @@
 import { theme, type ThemeConfig } from 'antd';
+import type { ResolvedThemeMode, TitleBarColors } from '@/types/theme';
 import { darkSeedTokens, seedTokens } from './tokens';
 import { componentTokens } from './components';
+
+/** 系统标题栏配色：与侧边栏同为 colorBgLayout，标题栏与侧边栏连成一体 */
+export const titleBarColors: Record<ResolvedThemeMode, TitleBarColors> = {
+  light: { caption: seedTokens.colorBgLayout, text: seedTokens.colorTextBase },
+  dark: { caption: darkSeedTokens.colorBgLayout, text: darkSeedTokens.colorTextBase },
+};
 
 /**
  * 浅色主题：直接传给 ConfigProvider 的 theme 属性。
