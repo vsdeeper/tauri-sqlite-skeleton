@@ -72,7 +72,7 @@ src-tauri/src/            Rust 后端源码
    pnpm exec tauri icon path/to/app-icon.png
    ```
 
-   命令来自开发依赖 `@tauri-apps/cli`，无需全局安装；会覆盖 `src-tauri/icons/` 下的全部图标，文件名与 `tauri.conf.json` 的 `bundle.icon` 一致，配置不用改。托盘图标取自默认窗口图标，会一起更新。其中 `icon.ico` 用于 Windows 的 MSI / NSIS 安装包与窗口图标，`icon.icns` 用于 macOS 打包，`Square*Logo.png`、`StoreLogo.png` 只在打包 MSIX 上架 Microsoft Store 时使用。改完重启 `pnpm dev`；任务栏仍显示旧图标时是 Windows 图标缓存所致。
+   命令来自开发依赖 `@tauri-apps/cli`，无需全局安装；会覆盖 `src-tauri/icons/` 下的全部图标，文件名与 `tauri.conf.json` 的 `bundle.icon` 一致，配置不用改。托盘图标取自默认窗口图标，会一起更新。其中 `icon.ico` 用于 Windows 的 MSI / NSIS 安装包与窗口图标，`icon.icns` 用于 macOS 打包，`Square*Logo.png`、`StoreLogo.png` 只在打包 MSIX 上架 Microsoft Store 时使用。图标在编译 Rust 时嵌入程序（Windows 下 `icon.ico` 还会作为 exe 资源），改完需重启 `pnpm dev` 触发重新编译；安装包图标在 `pnpm build` 时生效。重启后窗口仍是旧图标，说明增量编译没有重新嵌入，在 `src-tauri` 下执行 `cargo clean -p tauri-sqlite-skeleton`（包名以 `Cargo.toml` 的 `package.name` 为准）后再启动；窗口已是新图标而任务栏、资源管理器仍显示旧图标，则是 Windows 图标缓存所致，重启资源管理器或注销即可刷新。
 
 7. **同步数据**：`sync.json` 的 `remoteDataDir` 改成新项目对应的云盘备份目录（也可在工作台同步卡片用目录选择框修改）。
 
