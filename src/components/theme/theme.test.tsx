@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { setWindowTheme } from '@/lib/api/window';
 import { getSetting, patchSetting } from '@/lib/store/settings-store';
 import {
   getHydrated,
@@ -67,5 +68,17 @@ describe('theme store', () => {
 
     await hydrateThemeMode();
     expect(getThemePreference()).toBe('system');
+  });
+
+  it('系统标题栏随偏好同步，system 交给 Tauri 跟随系统', async () => {
+    vi.mocked(getSetting).mockResolvedValueOnce({ themeMode: 'dark' });
+    await hydrateThemeMode();
+    expect(setWindowTheme).toHaveBeenLastCalledWith('dark');
+
+    setThemeMode('light');
+    expect(setWindowTheme).toHaveBeenLastCalledWith('light');
+
+    setThemeMode('system');
+    expect(setWindowTheme).toHaveBeenLastCalledWith(null);
   });
 });

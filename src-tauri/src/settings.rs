@@ -55,18 +55,16 @@ mod tests {
         assert!(prefs.start_in_tray);
     }
 
-    /// 设置文件名与 Rust 会读取的分组键以 Rust 为唯一来源，随 cargo test 生成到前端 bindings
+    /// 设置文件名与 Rust 会读取的分组键以 Rust 为唯一来源，随 cargo test 生成到前端
     #[test]
     fn export_settings_constants() {
-        let file_name = serde_json::to_string(SETTINGS_FILE_NAME).unwrap();
-        let startup_key = serde_json::to_string(STARTUP_SETTINGS_KEY).unwrap();
-        let content = format!(
-            "// 由 cargo test 生成，禁止手改\n\n\
-             export const SETTINGS_FILE_NAME = {file_name};\n\
-             export const STARTUP_SETTINGS_KEY = {startup_key};\n"
+        use crate::codegen::{ts_string, write_generated_constants};
+        let body = format!(
+            "\nexport const SETTINGS_FILE_NAME = {};\n\
+             export const STARTUP_SETTINGS_KEY = {};\n",
+            ts_string(SETTINGS_FILE_NAME),
+            ts_string(STARTUP_SETTINGS_KEY),
         );
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../src/lib/api/bindings/settingsConstants.ts");
-        std::fs::write(path, content).unwrap();
+        write_generated_constants("settingsConstants.ts", &body);
     }
 }

@@ -1,7 +1,7 @@
-import { applyStartupPrefs } from '@/lib/api';
+import { applyStartupPrefs, type StartupPrefs } from '@/lib/api';
 import { SETTINGS_KEYS } from '@/lib/store/keys';
 import { getSetting, setSetting } from '@/lib/store/settings-store';
-import { DEFAULT_STARTUP_PREFS, type StartupPrefs } from './constants';
+import { DEFAULT_STARTUP_PREFS } from './constants';
 
 /**
  * 启动与关闭偏好外部 store（配合 useSyncExternalStore）。

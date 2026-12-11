@@ -16,6 +16,7 @@ vi.mock('@/components/theme', () => ({
   }),
 }));
 
+import { APP_NAME } from '@/constants/app';
 import AppLayout from './AppLayout';
 import { DEFAULT_MENU_KEY, MENU_ITEMS } from './constants';
 import type { MenuKey } from './types';
@@ -43,7 +44,7 @@ function renderLayout() {
 describe('AppLayout', () => {
   it('渲染品牌、菜单、当前页标题与设置入口', () => {
     renderLayout();
-    expect(screen.getByText('Tauri SQLite 骨架')).toBeInTheDocument();
+    expect(screen.getByText(APP_NAME)).toBeInTheDocument();
     expect(screen.getByRole('menu')).toHaveTextContent('工作台');
     expect(screen.getByRole('banner')).toHaveTextContent('工作台');
     expect(screen.getByText('设置')).toBeInTheDocument();

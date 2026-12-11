@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { App, Button, Input, Popconfirm, Space, Table, Typography } from 'antd';
-import dayjs from 'dayjs';
+import { DATE_TIME_MINUTE_FORMAT } from '@/constants/datetime';
 import { toErrorMessage } from '@/lib/api';
+import { formatDateTime } from '@/utils/datetime';
 import { useCreateItem, useDeleteItem, useItems } from './hooks/use-items';
 import styles from './ItemsPage.module.css';
 
@@ -67,7 +68,7 @@ export default function ItemsPage() {
             title: '创建时间',
             dataIndex: 'createdAt',
             width: 200,
-            render: (value: string) => dayjs(value).format('YYYY-MM-DD HH:mm'),
+            render: (value: string) => formatDateTime(value, DATE_TIME_MINUTE_FORMAT),
           },
           {
             title: '操作',

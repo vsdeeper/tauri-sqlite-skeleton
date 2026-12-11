@@ -1,3 +1,5 @@
+import { SNAPSHOT_KEEP } from '@/constants/generated/syncConstants';
+
 /** 卡片与字段文案 */
 export const CARD_TITLE = '数据同步';
 export const REMOTE_DIR_LABEL = '云盘目录';
@@ -32,7 +34,7 @@ export const PRUNE_TAG = '将清理';
 export const PUSH_STEPS = [
   '生成本机数据库的一致快照',
   '镜像非受管文件到云盘',
-  '新增一份数据库快照，云盘仅保留最近 3 份',
+  `新增一份数据库快照，云盘仅保留最近 ${SNAPSHOT_KEEP} 份`,
 ] as const;
 
 /** 拉取步骤 */

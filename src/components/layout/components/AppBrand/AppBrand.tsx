@@ -1,5 +1,5 @@
 import { DatabaseOutlined } from '@ant-design/icons';
-import { APP_NAME } from '../../constants';
+import { APP_NAME } from '@/constants/app';
 import styles from './AppBrand.module.css';
 
 /** 侧边栏顶部品牌区：logo + 应用名 */

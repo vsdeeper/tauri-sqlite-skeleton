@@ -3,10 +3,8 @@ import { CloudDownloadOutlined, CloudUploadOutlined } from '@ant-design/icons';
 import { open } from '@tauri-apps/plugin-dialog';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import dayjs from 'dayjs';
-import 'dayjs/locale/zh-cn';
-import relativeTime from 'dayjs/plugin/relativeTime';
 import { toErrorMessage } from '@/lib/api';
+import { formatRelativeTime } from '@/utils/datetime';
 import { usePullSync, usePushSync, useSaveSyncConfig } from './hooks/use-sync-actions';
 import { useSyncData } from './hooks/use-sync-data';
 import { syncPreviewQueryKey, useSyncPreview } from './hooks/use-sync-preview';
@@ -28,9 +26,6 @@ import {
 import SyncConfirmModal from './SyncConfirmModal';
 import styles from './SyncStatusCard.module.css';
 import { formatSnapshotTime } from './utils';
-
-dayjs.extend(relativeTime);
-dayjs.locale('zh-cn');
 
 type ModalDirection = 'push' | 'pull';
 
@@ -125,7 +120,7 @@ export default function SyncStatusCard() {
                 text={data!.lastStatus === 'success' ? '成功' : '失败'}
               />
               {data!.lastSyncedAt ? (
-                <span className={styles.time}>{dayjs(data!.lastSyncedAt).fromNow()}</span>
+                <span className={styles.time}>{formatRelativeTime(data!.lastSyncedAt)}</span>
               ) : null}
             </span>
           ) : (

@@ -18,6 +18,7 @@ export default defineConfig({
         '**/index.ts',
         '**/*.d.ts',
         'src/lib/api/bindings/**',
+        'src/constants/generated/**',
         // 应用入口只做挂载，无逻辑可测
         'src/main.tsx',
       ],

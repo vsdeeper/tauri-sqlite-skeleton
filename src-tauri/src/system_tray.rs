@@ -6,6 +6,7 @@ use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, Window, WindowEvent};
 
+use crate::app_info::APP_NAME;
 use crate::dto::startup::StartupPrefsDto;
 use crate::error::{AppError, AppResult};
 
@@ -112,7 +113,7 @@ fn build_tray(app: &AppHandle) -> AppResult<TrayIcon> {
     let mut builder = TrayIconBuilder::with_id(TRAY_ID)
         .menu(&menu)
         .show_menu_on_left_click(false)
-        .tooltip("Tauri SQLite 骨架")
+        .tooltip(APP_NAME)
         .on_tray_icon_event(|tray, event| {
             if let TrayIconEvent::Click {
                 button: MouseButton::Left,

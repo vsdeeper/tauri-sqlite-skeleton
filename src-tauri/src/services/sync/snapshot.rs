@@ -5,8 +5,9 @@ use crate::error::{AppError, AppResult};
 /// 云盘上每类库保留的快照份数
 pub const SNAPSHOT_KEEP: usize = 3;
 
-const PREFIX: &str = "app-";
-const SUFFIX: &str = ".db";
+/// 快照文件名前后缀；随 cargo test 导出给前端解析快照时间
+pub const SNAPSHOT_PREFIX: &str = "app-";
+pub const SNAPSHOT_SUFFIX: &str = ".db";
 
 /// 生成快照文件名；with_seconds 为真时带秒，用于避开同一分钟已存在的文件。
 /// 用系统本地时区，文件名时间与系统时钟显示一致；名称同时是排序键，跨时区机器混用时排序以各自本地时间为准
@@ -17,12 +18,14 @@ pub fn snapshot_file_name(with_seconds: bool) -> String {
     } else {
         now.format("%Y%m%d-%H%M").to_string()
     };
-    format!("{PREFIX}{body}{SUFFIX}")
+    format!("{SNAPSHOT_PREFIX}{body}{SNAPSHOT_SUFFIX}")
 }
 
 /// 快照排序键；非快照文件返回 None。固定宽度补零后，字典序即时间序
 pub fn snapshot_sort_key(name: &str) -> Option<String> {
-    let rest = name.strip_prefix(PREFIX)?.strip_suffix(SUFFIX)?;
+    let rest = name
+        .strip_prefix(SNAPSHOT_PREFIX)?
+        .strip_suffix(SNAPSHOT_SUFFIX)?;
     let parts: Vec<&str> = rest.split('-').collect();
     if parts.len() < 2 || parts.len() > 3 || parts[0].len() != 8 {
         return None;
@@ -90,9 +93,9 @@ pub fn allocate_name(exists: impl Fn(&str) -> bool) -> AppResult<String> {
     if !exists(&second) && snapshot_sort_key(&second) > snapshot_sort_key(&minute) {
         return Ok(second);
     }
-    let base = second.strip_suffix(SUFFIX).unwrap_or(&second);
+    let base = second.strip_suffix(SNAPSHOT_SUFFIX).unwrap_or(&second);
     for serial in 2..100 {
-        let candidate = format!("{base}-{serial}{SUFFIX}");
+        let candidate = format!("{base}-{serial}{SNAPSHOT_SUFFIX}");
         if !exists(&candidate) {
             return Ok(candidate);
         }
@@ -140,5 +143,19 @@ mod tests {
     fn allocate_name_returns_error_when_exhausted() {
         let err = allocate_name(|_| true).unwrap_err();
         assert!(err.to_string().contains("已用尽"));
+    }
+
+    /// 保留份数与文件名前后缀以 Rust 为唯一来源，随 cargo test 生成到前端
+    #[test]
+    fn export_sync_constants() {
+        use crate::codegen::{ts_string, write_generated_constants};
+        let body = format!(
+            "\nexport const SNAPSHOT_KEEP = {SNAPSHOT_KEEP};\n\
+             export const SNAPSHOT_PREFIX = {};\n\
+             export const SNAPSHOT_SUFFIX = {};\n",
+            ts_string(SNAPSHOT_PREFIX),
+            ts_string(SNAPSHOT_SUFFIX),
+        );
+        write_generated_constants("syncConstants.ts", &body);
     }
 }

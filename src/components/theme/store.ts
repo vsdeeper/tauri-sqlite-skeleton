@@ -1,11 +1,8 @@
+import { setWindowTheme } from '@/lib/api';
 import { SETTINGS_KEYS } from '@/lib/store/keys';
 import { getSetting, patchSetting } from '@/lib/store/settings-store';
-import {
-  DEFAULT_THEME_PREFERENCE,
-  THEME_MODE_CYCLE,
-  type ResolvedThemeMode,
-  type ThemeMode,
-} from './constants';
+import type { ResolvedThemeMode, ThemeMode } from '@/types/theme';
+import { DEFAULT_THEME_PREFERENCE, THEME_MODE_CYCLE } from './constants';
 import type { AppearanceSettings } from './types';
 import { applyThemeToDom, resolveMode } from './utils';
 
@@ -33,6 +30,11 @@ function handleSystemThemeChange(): void {
   resolvedMode = next;
   applyThemeToDom('system');
   notify();
+}
+
+/** 系统标题栏随偏好切换；system 传 null 由 Tauri 自行跟随系统，无需在 matchMedia 回调里再同步 */
+function syncWindowTheme(pref: ThemeMode): void {
+  void setWindowTheme(pref === 'system' ? null : pref);
 }
 
 /** 幂等同步 matchMedia 监听：进入 system 挂载，离开移除 */
@@ -73,6 +75,7 @@ export function setThemeMode(next: ThemeMode): void {
   syncMediaQueryListener(next);
   resolvedMode = resolveMode(next);
   applyThemeToDom(next);
+  syncWindowTheme(next);
   void patchSetting<AppearanceSettings>(SETTINGS_KEYS.appearance, { themeMode: next });
   notify();
 }
@@ -99,6 +102,7 @@ export async function hydrateThemeMode(): Promise<void> {
   syncMediaQueryListener(pref);
   resolvedMode = resolveMode(pref);
   applyThemeToDom(pref);
+  syncWindowTheme(pref);
   hydrated = true;
   notify();
 }

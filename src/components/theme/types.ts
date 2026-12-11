@@ -1,4 +1,4 @@
-import type { ThemeMode } from './constants';
+import type { ThemeMode } from '@/types/theme';
 
 /** settings.json 的 appearance 分组 */
 export type AppearanceSettings = {

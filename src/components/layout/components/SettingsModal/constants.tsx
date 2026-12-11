@@ -1,6 +1,6 @@
 import { DesktopOutlined, MoonOutlined, SunOutlined } from '@ant-design/icons';
 import type { SegmentedProps } from 'antd';
-import type { ThemeMode } from '@/components/theme';
+import type { ThemeMode } from '@/types/theme';
 
 /** 明暗切换选项 */
 export const THEME_OPTIONS: SegmentedProps<ThemeMode>['options'] = [

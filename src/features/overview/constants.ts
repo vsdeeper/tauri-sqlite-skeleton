@@ -6,6 +6,7 @@ import {
   HddOutlined,
   ThunderboltOutlined,
 } from '@ant-design/icons';
+import { APP_NAME } from '@/constants/app';
 import type { FeatureCardItem, StatItem } from './types';
 
 /** 工作台特性卡片 */
@@ -38,8 +39,7 @@ export const STATS_ITEMS: StatItem[] = [
 ];
 
 /** 工作台欢迎语 */
-export const WELCOME_TEXT =
-  '欢迎使用 Tauri SQLite 骨架，这是一个基于 Tauri 与 Rust 构建的桌面应用骨架。';
+export const WELCOME_TEXT = `欢迎使用 ${APP_NAME}，这是一个基于 Tauri 与 Rust 构建的桌面应用骨架。`;
 
 /** 统计区标题 */
 export const STATS_TITLE = '统计数据';

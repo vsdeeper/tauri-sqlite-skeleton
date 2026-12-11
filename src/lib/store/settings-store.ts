@@ -1,5 +1,5 @@
 import { load, type Store } from '@tauri-apps/plugin-store';
-import { SETTINGS_FILE_NAME } from '@/lib/api/bindings/settingsConstants';
+import { SETTINGS_FILE_NAME } from '@/constants/generated/settingsConstants';
 
 let storePromise: Promise<Store> | null = null;
 

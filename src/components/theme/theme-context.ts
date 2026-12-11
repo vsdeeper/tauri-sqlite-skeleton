@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react';
-import type { ResolvedThemeMode, ThemeMode } from './constants';
+import type { ResolvedThemeMode, ThemeMode } from '@/types/theme';
 
 export type ThemeContextValue = {
   /** 实际生效主题，始终 light|dark */

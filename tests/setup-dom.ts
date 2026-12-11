@@ -10,6 +10,11 @@ vi.mock('@/lib/store/settings-store', () => ({
   saveSettings: vi.fn(async () => undefined),
 }));
 
+// jsdom 没有 Tauri 窗口，窗口主题同步一律 mock
+vi.mock('@/lib/api/window', () => ({
+  setWindowTheme: vi.fn(async () => undefined),
+}));
+
 afterEach(() => {
   cleanup();
 });

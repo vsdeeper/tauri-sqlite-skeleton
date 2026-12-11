@@ -2,6 +2,7 @@ import { Alert, Button, Flex, Listy, Modal, Spin, Tag, Tooltip, Typography } fro
 import { QuestionCircleOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import type { SyncPreview } from '@/lib/api';
+import { formatDateTime } from '@/utils/datetime';
 import {
   CANCEL_TEXT,
   DISABLED_NO_SOURCE,
@@ -124,9 +125,7 @@ export default function SyncConfirmModal({
       <div className={styles.row}>
         <span className={styles.label}>{LOCAL_DB_TIME_LABEL}</span>
         <Typography.Text className={styles.value}>
-          {preview?.localDbModified
-            ? dayjs(preview.localDbModified).format('YYYY-MM-DD HH:mm:ss')
-            : EMPTY_TEXT}
+          {preview?.localDbModified ? formatDateTime(preview.localDbModified) : EMPTY_TEXT}
         </Typography.Text>
       </div>
 
@@ -134,7 +133,7 @@ export default function SyncConfirmModal({
         <span className={styles.label}>{REMOTE_SNAPSHOT_TIME_LABEL}</span>
         <Typography.Text className={styles.value}>
           {preview?.latestSnapshotModified
-            ? dayjs(preview.latestSnapshotModified).format('YYYY-MM-DD HH:mm:ss')
+            ? formatDateTime(preview.latestSnapshotModified)
             : EMPTY_TEXT}
         </Typography.Text>
       </div>

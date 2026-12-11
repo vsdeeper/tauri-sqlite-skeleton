@@ -1,4 +1,4 @@
-import type { ResolvedThemeMode, ThemeMode } from './constants';
+import type { ResolvedThemeMode, ThemeMode } from '@/types/theme';
 
 /** 把用户偏好解析为实际生效主题：system 交给系统明暗 */
 export function resolveMode(pref: ThemeMode): ResolvedThemeMode {

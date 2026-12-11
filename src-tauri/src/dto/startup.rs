@@ -45,17 +45,14 @@ mod tests {
         assert_eq!(value["startInTray"], true);
     }
 
-    /// 默认值以 Rust 为唯一来源：随 cargo test 生成到前端 bindings，CI 校验无漂移
+    /// 默认值以 Rust 为唯一来源：随 cargo test 生成到前端，CI 校验无漂移
     #[test]
     fn export_default_prefs() {
         let json = serde_json::to_string(&StartupPrefsDto::default()).unwrap();
-        let content = format!(
-            "// 由 cargo test 生成，禁止手改\n\
-             import type {{ StartupPrefsDto }} from './StartupPrefsDto';\n\n\
+        let body = format!(
+            "import type {{ StartupPrefsDto }} from '@/lib/api/bindings/StartupPrefsDto';\n\n\
              export const STARTUP_PREFS_DEFAULT: StartupPrefsDto = {json};\n"
         );
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../src/lib/api/bindings/startupPrefsDefault.ts");
-        std::fs::write(path, content).unwrap();
+        crate::codegen::write_generated_constants("startupPrefsDefault.ts", &body);
     }
 }

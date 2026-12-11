@@ -1,4 +1,7 @@
+pub mod app_info;
 pub mod autostart;
+#[cfg(test)]
+mod codegen;
 pub mod commands;
 pub mod db;
 pub mod dto;
@@ -47,6 +50,13 @@ pub fn run() {
         })
         .setup(|app| {
             init_logging(app);
+
+            // 标题以 app_info 为唯一来源；窗口初始不可见，显示前已设好
+            if let Some(window) = app.get_webview_window("main") {
+                if let Err(err) = window.set_title(app_info::APP_NAME) {
+                    tracing::warn!("设置窗口标题失败: {err}");
+                }
+            }
 
             let base_dir = app.path().app_data_dir()?;
             let resolved = resolve_paths(&base_dir)?;

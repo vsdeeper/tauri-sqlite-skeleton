@@ -50,8 +50,8 @@ jobs:
       - name: Cargo test（SQLite 内存库，零外部依赖）
         working-directory: src-tauri
         run: cargo test --all
-      - name: 校验共享类型无漂移
-        run: git diff --exit-code -- src/lib/api/bindings
+      - name: 校验共享类型与生成常量无漂移
+        run: git diff --exit-code -- src/lib/api/bindings src/constants/generated
 
   rust-windows:
     name: Rust 测试（Windows）

@@ -35,10 +35,14 @@ src/
     query/                TanStack Query Client
     design-tokens/        主题 token 与组件级定制
     store/                tauri-plugin-store 封装
+  types/                  跨模块共享的类型
+  constants/              跨模块共享的常量；generated/ 由 cargo test 从 Rust 生成，禁止手改
+  utils/                  跨模块共享的纯函数（日期格式化等）
   styles/                 全局 reset 与 --app-* 变量
 src-tauri/src/            Rust 后端源码
   commands/               Tauri 命令，仅做参数接收与转发
   services/               领域服务，业务编排与校验；services/sync/ 为同步编排
+  app_info.rs             应用级常量（应用名）
   db/                     连接管理、连接池、实体模型与仓储
   dto/                    跨 IPC 边界的 DTO（item / sync / health），与 DB 实体解耦
   http/                   reqwest 客户端封装
@@ -54,7 +58,7 @@ src-tauri/src/            Rust 后端源码
 
 1. **目录与包名**：`package.json` 的 `name`；`src-tauri/Cargo.toml` 的 `package.name`、`[lib] name`、`[[bin]] name`、`default-run`；`src-tauri/src/main.rs` 里的 `xxx_lib::run()`。
 
-2. **应用标识**：`src-tauri/tauri.conf.json` 的 `productName`、`identifier`（如 `com.yourapp`）、窗口 `title`；`index.html` 的 `<title>`。
+2. **应用标识**：`src-tauri/tauri.conf.json` 的 `productName`、`identifier`（如 `com.yourapp`）；应用显示名只改 `src-tauri/src/app_info.rs` 的 `APP_NAME`，窗口标题、托盘提示、侧边栏品牌区与网页标题都从这里取（改完跑一次 `cargo test` 重新生成前端常量）。
 
 3. **业务代码**：把 `src/features/items` 与后端 `commands/items.rs`、`services/item_service.rs`、`db/items.rs`、`db/models.rs`、`dto/item.rs` 一起替换成自己的第一组业务；`migrations/0001_init.sql` 改成自己的建表语句。
 
@@ -62,9 +66,17 @@ src-tauri/src/            Rust 后端源码
 
 5. **视觉**：`src/lib/design-tokens/tokens.ts` 改品牌色；CSS 变量前缀 `--app-*` 由 `cssVar.prefix` 决定，如需改成自己的名字，同时改 `src/lib/design-tokens/index.ts` 与 `src/styles/global.css`。
 
-6. **同步数据**：`sync.json` 的 `remoteDataDir` 改成新项目对应的云盘备份目录（也可在工作台同步卡片用目录选择框修改）。
+6. **应用图标**：准备一张 1024×1024、透明背景的正方形 PNG，在项目根目录运行：
 
-改完执行 `pnpm typecheck && pnpm test && cargo test`（在 `src-tauri` 下），ts-rs 会重新生成 `src/lib/api/bindings/`。
+   ```
+   pnpm exec tauri icon path/to/app-icon.png
+   ```
+
+   命令来自开发依赖 `@tauri-apps/cli`，无需全局安装；会覆盖 `src-tauri/icons/` 下的全部图标，文件名与 `tauri.conf.json` 的 `bundle.icon` 一致，配置不用改。托盘图标取自默认窗口图标，会一起更新。其中 `icon.ico` 用于 Windows 的 MSI / NSIS 安装包与窗口图标，`icon.icns` 用于 macOS 打包，`Square*Logo.png`、`StoreLogo.png` 只在打包 MSIX 上架 Microsoft Store 时使用。改完重启 `pnpm dev`；任务栏仍显示旧图标时是 Windows 图标缓存所致。
+
+7. **同步数据**：`sync.json` 的 `remoteDataDir` 改成新项目对应的云盘备份目录（也可在工作台同步卡片用目录选择框修改）。
+
+改完执行 `pnpm typecheck && pnpm test && cargo test`（在 `src-tauri` 下），会重新生成 `src/lib/api/bindings/`（ts-rs 类型）与 `src/constants/generated/`（Rust 常量）。
 
 ## 常用命令
 
@@ -86,7 +98,7 @@ pnpm test:coverage       # 覆盖率（门槛：语句/行 60、分支 50、函�
 cargo check
 cargo clippy --all-targets -- -D warnings
 cargo fmt --all -- --check
-cargo test               # 同时生成 ts-rs 绑定到 src/lib/api/bindings
+cargo test               # 同时生成 ts-rs 绑定到 src/lib/api/bindings、常量到 src/constants/generated
 ```
 
 ## 数据同步

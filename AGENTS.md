@@ -32,11 +32,15 @@ src/                      前端源码
     query/                TanStack Query Client
     design-tokens/        主题 token 与组件定制入口
     store/                tauri-plugin-store 封装；keys.ts 集中 settings.json 顶层键
+  types/                  跨模块共享的类型（如主题模式）
+  constants/              跨模块共享的常量；generated/ 为 Rust 常量与默认值生成，禁止手改
+  utils/                  跨模块共享的纯函数（如日期格式化与 dayjs 全局注册）
 src-tauri/src/            Rust 后端源码
   commands/               Tauri 命令，仅做参数接收与转发
   services/               领域服务：业务编排与校验；sync/ 为同步编排（push/pull/镜像/快照）
   db/                     连接管理、连接池、迁移、库文件只读检查、实体与仓储
   dto/                    跨 IPC 边界 DTO，与 DB 实体解耦（item / sync / health / startup）
+  app_info.rs             应用级常量（应用名），窗口标题、托盘与前端品牌区共用
   settings.rs             settings.json 只读访问：启动时读取 startup 分组
   system_tray.rs          系统托盘壳层：图标生命周期、关闭到托盘、启动显隐
   autostart.rs            开机自启壳层：按设置同步系统自启状态
@@ -54,6 +58,7 @@ src-tauri/src/            Rust 后端源码
 - DB 实体不直接跨 IPC 返回，必须经 `dto` 层映射；`dto` 只依赖 serde/ts-rs，映射逻辑放 service。
 - `features` 定义为功能页：页面级模块放 `features/<page>/`，页面私有组件与 hook 随页面就近放置；跨页复用才上提到 `components`/`lib`。
 - 横切内核（`lib`、`components`）不得依赖 `features`，也不得在功能之间横向 import；由 Oxlint `no-restricted-imports` 强制。
+- 全局共享层 `src/types`、`src/constants`、`src/utils` 位于最底层：只收录被两个以上模块（跨 `features` / `components` / `lib`）共用的类型、常量与纯函数，模块私有的仍就近放各自的 `types.ts` / `constants.ts` / `utils.ts`；`utils` 只放无 IO、无 React 的函数，带 Tauri 或存储副作用的封装放 `lib`。三者只能引用第三方库、`@/lib/api/bindings` 与彼此，不得引用 `components` / `features` / 其他 `lib`，由 Oxlint `no-restricted-imports` 强制；不建 `index.ts` 桶导出，按文件引用（如 `@/constants/app`）。
 
 ## 代码组织约定
 
@@ -116,16 +121,16 @@ pnpm rules:check         # 校验生成产物无漂移
 cargo check
 cargo clippy --all-targets -- -D warnings
 cargo fmt --all -- --check
-cargo test               # 同时生成 ts-rs 绑定到 src/lib/api/bindings
+cargo test               # 同时生成 ts-rs 绑定到 src/lib/api/bindings、常量到 src/constants/generated
 ```
 
 ## 本机设置
 
 - 本机 UI 偏好存放在应用数据根目录的 `settings.json`（tauri-plugin-store），顶层分组与设置弹窗分组一一对应：`appearance`（`themeMode`）、`startup`（`autostart` / `closeToTray` / `startInTray`）；顶层键集中在 `src/lib/store/keys.ts`，分组内局部更新用 `patchSetting`。
-- `settings.json` 只由前端写入；Rust 仅在启动时经 `settings.rs` 只读 `startup` 分组，变更经 `apply_startup_prefs` 命令下发。文件名与 `startup` 键名以 Rust 为唯一来源，`cargo test` 生成 `bindings/settingsConstants.ts` 供前端引用。
+- `settings.json` 只由前端写入；Rust 仅在启动时经 `settings.rs` 只读 `startup` 分组，变更经 `apply_startup_prefs` 命令下发。文件名与 `startup` 键名以 Rust 为唯一来源，`cargo test` 生成 `src/constants/generated/settingsConstants.ts` 供前端引用。
 - 主题与启动偏好在 `Providers` 中经 `hydrateSettings` 统一读盘，重复触发只执行一次。
 - 开机自启以 `startup.autostart` 为准，由 Rust（`autostart.rs`）在启动与设置变更时同步到系统，系统状态已一致时不写；debug 构建跳过，避免开发版被注册自启。
-- `startup` 默认值只在 Rust `StartupPrefsDto::default` 定义，`cargo test` 生成 `bindings/startupPrefsDefault.ts` 供前端引用；读不到或结构不合法时回落默认值。
+- `startup` 默认值只在 Rust `StartupPrefsDto::default` 定义，`cargo test` 生成 `src/constants/generated/startupPrefsDefault.ts` 供前端引用；读不到或结构不合法时回落默认值。
 - `sync.json` 由 Rust 写入且换库时要关池，与 `settings.json` 分文件，保持每个文件单一写入方。
 
 ## 数据同步
@@ -143,9 +148,10 @@ cargo test               # 同时生成 ts-rs 绑定到 src/lib/api/bindings
 ## 共享类型
 
 - Rust DTO 用 `ts-rs` 生成 TS 类型，`cargo test` 时写入 `src/lib/api/bindings/`；枚举也必须在 `#[ts(export_to = ...)]` 指向同一目录，禁止再生成 `src-tauri/bindings/`。
-- 除 DTO 类型外，Rust 侧默认值与常量也经测试生成到同一目录（如 `startupPrefsDefault.ts`、`settingsConstants.ts`），同样禁止手改。
+- `bindings/` 只放 ts-rs 生成的类型；Rust 侧常量与默认值经测试（`codegen::write_generated_constants`）生成到 `src/constants/generated/`（`settingsConstants`、`startupPrefsDefault`、`syncConstants`、`appConstants`），同样禁止手改。
 - 后端错误统一序列化为 `{ code, message }`，`code` 为 `ErrorCode` 枚举（生成 `ErrorCode.ts`）；前端 `call` 抛出 `IpcError`，界面可按 `error.code` 分支处理。
-- 生成目录已被 Prettier/Oxlint 忽略；CI 会校验绑定无漂移，改 DTO 后必须重新生成并提交。
+- 两个生成目录都已被 Prettier/Oxlint 忽略；CI 会校验两处无漂移，改 DTO 或被导出的 Rust 常量后必须重新生成并提交。
+- 窗口标题、托盘提示与前端品牌区的应用名只在 `app_info.rs` 定义；窗口标题在 `setup` 中设置，`tauri.conf.json` 不写 `title`。
 
 ## 提交约定
 

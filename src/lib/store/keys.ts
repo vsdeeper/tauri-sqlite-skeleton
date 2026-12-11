@@ -1,4 +1,4 @@
-import { STARTUP_SETTINGS_KEY } from '@/lib/api/bindings/settingsConstants';
+import { STARTUP_SETTINGS_KEY } from '@/constants/generated/settingsConstants';
 
 /**
  * settings.json 顶层键，与设置弹窗分组一一对应。

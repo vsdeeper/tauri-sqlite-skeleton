@@ -1,7 +1,7 @@
 import { Flex, Modal, Segmented, Switch } from 'antd';
 import { useStartupPrefs } from '@/components/startup';
-import type { StartupPrefs } from '@/components/startup';
 import { useThemeMode } from '@/components/theme';
+import type { StartupPrefs } from '@/lib/api';
 import { SETTINGS_MODAL_WIDTH } from '../../constants';
 import SettingsSection from './components/SettingsSection';
 import { THEME_OPTIONS } from './constants';

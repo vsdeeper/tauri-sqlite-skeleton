@@ -7,6 +7,7 @@ export default defineConfig({
     'src-tauri',
     'node_modules',
     'src/lib/api/bindings',
+    'src/constants/generated',
     '*.config.*',
   ],
   // react、import 非默认插件，需显式启用；写入即覆盖默认插件集
@@ -43,8 +44,25 @@ export default defineConfig({
           {
             patterns: [
               {
-                group: ['@/features/*'],
+                group: ['@/features/**'],
                 message: 'features 只能被组合根（App）引用；页面内私有组件请用相对路径就近放置',
+              },
+            ],
+          },
+        ],
+      },
+    },
+    {
+      // 全局共享层位于最底层：只依赖第三方库、生成的类型绑定与彼此，避免反向依赖与循环
+      files: ['src/types/**/*.ts', 'src/constants/**/*.ts', 'src/utils/**/*.ts'],
+      rules: {
+        'no-restricted-imports': [
+          'error',
+          {
+            patterns: [
+              {
+                group: ['@/features/**', '@/components/**', '@/lib/**', '!@/lib/api/bindings/**'],
+                message: 'src/types、constants、utils 只能引用第三方库、@/lib/api/bindings 与彼此',
               },
             ],
           },
