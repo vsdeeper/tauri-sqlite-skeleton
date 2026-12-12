@@ -17,18 +17,18 @@ pub const TOOLS_SETTINGS_KEY: &str = "tools";
 /// 全局快捷键分组键
 pub const HOTKEYS_SETTINGS_KEY: &str = "hotkeys";
 
-/// 从 settings.json 读取启动与关闭偏好；文件、字段缺失或结构不合法时用默认值
-pub fn load_startup_prefs(data_dir: &Path) -> StartupPrefsDto {
-    let path = data_dir.join(SETTINGS_FILE_NAME);
+/// 从应用数据根的 settings.json 读取启动与关闭偏好；文件、字段缺失或结构不合法时用默认值
+pub fn load_startup_prefs(app_dir: &Path) -> StartupPrefsDto {
+    let path = app_dir.join(SETTINGS_FILE_NAME);
     let Ok(raw) = fs::read_to_string(path) else {
         return StartupPrefsDto::default();
     };
     parse_startup_prefs(&raw)
 }
 
-/// 从 settings.json 组装屏幕取色生效参数
-pub fn load_color_picker_apply(data_dir: &Path) -> ColorPickerApplyDto {
-    let path = data_dir.join(SETTINGS_FILE_NAME);
+/// 从应用数据根的 settings.json 组装屏幕取色生效参数
+pub fn load_color_picker_apply(app_dir: &Path) -> ColorPickerApplyDto {
+    let path = app_dir.join(SETTINGS_FILE_NAME);
     let Ok(raw) = fs::read_to_string(path) else {
         return ColorPickerApplyDto::default();
     };

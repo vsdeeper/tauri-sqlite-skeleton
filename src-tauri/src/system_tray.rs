@@ -106,6 +106,13 @@ pub fn handle_window_event(window: &Window, event: &WindowEvent) {
 
 pub fn show_main_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
+        // 先恢复几何再 show，避免先闪默认 1200×800 再跳到记忆位置
+        #[cfg(desktop)]
+        {
+            use tauri_plugin_window_state::{StateFlags, WindowExt};
+            let _ = window
+                .restore_state(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED);
+        }
         let _ = window.show();
         let _ = window.unminimize();
         let _ = window.set_focus();

@@ -49,6 +49,18 @@ pub fn run() {
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_global_shortcut::Builder::new().build());
 
+    // 不恢复 VISIBLE，避免与 startInTray / 托盘显隐冲突
+    #[cfg(desktop)]
+    let builder = builder.plugin(
+        tauri_plugin_window_state::Builder::new()
+            .with_state_flags(
+                tauri_plugin_window_state::StateFlags::SIZE
+                    | tauri_plugin_window_state::StateFlags::POSITION
+                    | tauri_plugin_window_state::StateFlags::MAXIMIZED,
+            )
+            .build(),
+    );
+
     builder
         .plugin(tauri_plugin_store::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
@@ -71,7 +83,7 @@ pub fn run() {
 
             app.manage(color_picker::ColorPickerState::new());
 
-            let startup_prefs = settings::load_startup_prefs(&resolved.data_dir);
+            let startup_prefs = settings::load_startup_prefs(&resolved.app_dir);
             autostart::apply(app.handle(), startup_prefs.autostart);
             if let Err(err) = system_tray::init(app.handle(), startup_prefs) {
                 tracing::warn!("系统托盘初始化失败: {err}");
@@ -79,7 +91,7 @@ pub fn run() {
                 system_tray::show_main_window(app.handle());
             }
 
-            let color_picker_prefs = settings::load_color_picker_apply(&resolved.data_dir);
+            let color_picker_prefs = settings::load_color_picker_apply(&resolved.app_dir);
             if let Err(err) = color_picker::apply_prefs(app.handle(), color_picker_prefs) {
                 tracing::warn!("屏幕取色偏好应用失败: {err}");
             }

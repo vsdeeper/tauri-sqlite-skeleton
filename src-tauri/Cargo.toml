@@ -44,14 +44,19 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 # 日志落文件：release 下 Windows 没有控制台，stdout 日志会丢失
 tracing-appender = "0.2"
 ts-rs = { version = "10.1.0", features = ["chrono-impl"] }
+# 取色结果写入系统剪贴板
+tauri-plugin-clipboard-manager = "2"
+
+# 仅桌面需要：移动端不编入，避免增大包体
+[target.'cfg(any(target_os = "macos", windows, target_os = "linux"))'.dependencies]
 # 桌面端单实例：双开会同时操作同一份库与同步目录
 tauri-plugin-single-instance = "2"
 # 设置页「开机启动」：读写系统自启注册（Windows 为注册表 Run 项）
 tauri-plugin-autostart = "2"
-# 屏幕取色全局快捷键（仅 desktop）
+# 屏幕取色全局快捷键
 tauri-plugin-global-shortcut = "2"
-# 取色结果写入系统剪贴板
-tauri-plugin-clipboard-manager = "2"
+# 记住窗口位置、大小与最大化状态
+tauri-plugin-window-state = "2"
 
 # 标题栏底色 / 屏幕取色：版本与 tauri 依赖的 windows 保持一致，HWND 类型才能互通
 [target.'cfg(windows)'.dependencies]

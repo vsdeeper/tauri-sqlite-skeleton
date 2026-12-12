@@ -363,9 +363,11 @@ mod tests {
         dir
     }
 
-    /// 构造数据目录与带标记的云盘目录，并把云盘目录写进 sync.json
-    fn build_paths(base: &Path, remote: &Path) -> ResolvedPaths {
-        let sync_path = base.join("sync.json");
+    /// 构造应用数据根 + data/ 可同步工作区与带标记的云盘目录，并把云盘目录写进 sync.json
+    fn build_paths(app_dir: &Path, remote: &Path) -> ResolvedPaths {
+        let data_dir = app_dir.join(crate::db::paths::SYNCABLE_DIR_NAME);
+        fs::create_dir_all(&data_dir).unwrap();
+        let sync_path = app_dir.join("sync.json");
         SyncData::new(remote.to_string_lossy().to_string())
             .save(&sync_path)
             .unwrap();
@@ -373,8 +375,9 @@ mod tests {
             fs::write(remote.join(SYNC_MARKER_FILE_NAME), b"").unwrap();
         }
         ResolvedPaths {
-            data_dir: base.to_path_buf(),
-            target: DbTarget::File(base.join(DB_FILE_NAME)),
+            app_dir: app_dir.to_path_buf(),
+            data_dir: data_dir.clone(),
+            target: DbTarget::File(data_dir.join(DB_FILE_NAME)),
             sync_path,
         }
     }
@@ -425,9 +428,9 @@ mod tests {
         let paths = build_paths(&base, &remote);
         let manager = connected(&paths).await;
 
-        fs::write(base.join("note.txt"), b"asset").unwrap();
-        // 本机 UI 偏好不应同步到云盘
-        fs::write(base.join("settings.json"), b"{}").unwrap();
+        fs::write(paths.data_dir.join("note.txt"), b"asset").unwrap();
+        // 应用数据根的本机 UI 偏好不应进入可同步工作区镜像
+        fs::write(paths.app_dir.join("settings.json"), b"{}").unwrap();
 
         let dto = push(&manager, &paths).await.unwrap();
         let name = dto.snapshot_name.clone().unwrap();
@@ -442,7 +445,7 @@ mod tests {
         assert!(!remote.join(DB_BACKUP_FILE_NAME).exists());
         // 同步标记不能被镜像删掉，本地临时快照用完即删
         assert!(remote.join(SYNC_MARKER_FILE_NAME).exists());
-        assert!(!base.join(DB_SNAPSHOT_TMP_FILE_NAME).exists());
+        assert!(!paths.data_dir.join(DB_SNAPSHOT_TMP_FILE_NAME).exists());
 
         let info = inspect::inspect_file(&remote.join(&name)).await.unwrap();
         assert!(info.integrity_errors.is_empty());
@@ -475,24 +478,25 @@ mod tests {
         let paths = build_paths(&base, &remote);
         let manager = connected(&paths).await;
 
-        fs::write(base.join("note.txt"), b"v1").unwrap();
+        fs::write(paths.data_dir.join("note.txt"), b"v1").unwrap();
         push(&manager, &paths).await.unwrap();
 
         // 本机在推送后继续改动，拉取应恢复成云盘版本
-        fs::write(base.join("note.txt"), b"v2").unwrap();
+        fs::write(paths.data_dir.join("note.txt"), b"v2").unwrap();
 
         let dto = pull(&manager, &paths).await.unwrap();
 
         // 同步预览靠修改时间比较新旧：换库后本地库应沿用快照的修改时间
         let snapshot_name = dto.snapshot_name.clone().unwrap();
         let modified = |path: PathBuf| fs::metadata(path).unwrap().modified().unwrap();
+        let local_db = paths.data_dir.join(DB_FILE_NAME);
         assert_eq!(
-            modified(base.join(DB_FILE_NAME)),
+            modified(local_db.clone()),
             modified(remote.join(&snapshot_name))
         );
-        assert_eq!(fs::read(base.join("note.txt")).unwrap(), b"v1");
-        assert!(base.join(DB_BACKUP_FILE_NAME).exists());
-        assert!(!partial_path(&base.join(DB_FILE_NAME)).exists());
+        assert_eq!(fs::read(paths.data_dir.join("note.txt")).unwrap(), b"v1");
+        assert!(paths.data_dir.join(DB_BACKUP_FILE_NAME).exists());
+        assert!(!partial_path(&local_db).exists());
         assert_eq!(dto.schema_version, Some(supported_schema_version()));
         assert!(manager.is_connected().await);
 
@@ -511,8 +515,8 @@ mod tests {
 
         let err = pull(&manager, &paths).await.unwrap_err();
         assert!(err.to_string().contains("更高版本"));
-        assert!(!base.join(DB_BACKUP_FILE_NAME).exists());
-        assert!(!partial_path(&base.join(DB_FILE_NAME)).exists());
+        assert!(!paths.data_dir.join(DB_BACKUP_FILE_NAME).exists());
+        assert!(!partial_path(&paths.data_dir.join(DB_FILE_NAME)).exists());
         assert!(manager.is_connected().await);
 
         cleanup(manager, base, remote).await;
@@ -529,8 +533,8 @@ mod tests {
         let err = pull(&manager, &paths).await.unwrap_err();
 
         assert!(err.to_string().contains("无法读取"));
-        assert!(!base.join(DB_BACKUP_FILE_NAME).exists());
-        assert!(!partial_path(&base.join(DB_FILE_NAME)).exists());
+        assert!(!paths.data_dir.join(DB_BACKUP_FILE_NAME).exists());
+        assert!(!partial_path(&paths.data_dir.join(DB_FILE_NAME)).exists());
 
         cleanup(manager, base, remote).await;
     }

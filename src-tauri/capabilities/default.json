@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "默认能力：核心权限、窗口主题、本机设置、取色快捷键与剪贴板",
+  "description": "默认能力：核心权限、窗口主题、本机设置、取色快捷键、剪贴板与窗口状态",
   "windows": ["main"],
   "permissions": [
     "core:default",
@@ -11,6 +11,7 @@
     "clipboard-manager:allow-write-text",
     "global-shortcut:allow-is-registered",
     "global-shortcut:allow-register",
-    "global-shortcut:allow-unregister"
+    "global-shortcut:allow-unregister",
+    "window-state:default"
   ]
 }

@@ -80,7 +80,7 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     use super::*;
-    use crate::db::paths::{DbTarget, DB_FILE_NAME};
+    use crate::db::paths::{DbTarget, DB_FILE_NAME, SYNCABLE_DIR_NAME};
 
     fn temp_dir(tag: &str) -> PathBuf {
         let dir =
@@ -91,14 +91,17 @@ mod tests {
     }
 
     /// 写一份指向 remote 的 sync.json，并构造路径集合
-    fn build(base: &Path, remote: &Path) -> ResolvedPaths {
-        let sync_path = base.join("sync.json");
+    fn build(app_dir: &Path, remote: &Path) -> ResolvedPaths {
+        let data_dir = app_dir.join(SYNCABLE_DIR_NAME);
+        std::fs::create_dir_all(&data_dir).unwrap();
+        let sync_path = app_dir.join("sync.json");
         SyncData::new(remote.to_string_lossy().to_string())
             .save(&sync_path)
             .unwrap();
         ResolvedPaths {
-            data_dir: base.to_path_buf(),
-            target: DbTarget::File(base.join("app.db")),
+            app_dir: app_dir.to_path_buf(),
+            data_dir: data_dir.clone(),
+            target: DbTarget::File(data_dir.join(DB_FILE_NAME)),
             sync_path,
         }
     }
@@ -108,10 +111,11 @@ mod tests {
         let base = temp_dir("local-time");
         let remote = base.join("remote");
         std::fs::create_dir_all(&remote).unwrap();
-        let local_db = base.join(DB_FILE_NAME);
+        let paths = build(&base, &remote);
+        let local_db = paths.data_dir.join(DB_FILE_NAME);
         std::fs::write(&local_db, b"x").unwrap();
 
-        let dto = preview(&build(&base, &remote)).unwrap();
+        let dto = preview(&paths).unwrap();
 
         let expected =
             DateTime::<Utc>::from(std::fs::metadata(&local_db).unwrap().modified().unwrap());
@@ -125,12 +129,13 @@ mod tests {
         let base = temp_dir("wal-time");
         let remote = base.join("remote");
         std::fs::create_dir_all(&remote).unwrap();
-        let local_db = base.join(DB_FILE_NAME);
+        let paths = build(&base, &remote);
+        let local_db = paths.data_dir.join(DB_FILE_NAME);
         std::fs::write(&local_db, b"x").unwrap();
         let wal = PathBuf::from(format!("{}-wal", local_db.to_string_lossy()));
         std::fs::write(&wal, b"w").unwrap();
 
-        let dto = preview(&build(&base, &remote)).unwrap();
+        let dto = preview(&paths).unwrap();
 
         let expected = [&local_db, &wal]
             .iter()

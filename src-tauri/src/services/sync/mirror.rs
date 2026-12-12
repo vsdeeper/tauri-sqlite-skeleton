@@ -4,32 +4,29 @@ use std::path::Path;
 
 use crate::db::paths::{
     DB_BACKUP_FILE_NAME, DB_FILE_NAME, DB_PARTIAL_FILE_NAME, DB_SNAPSHOT_TMP_FILE_NAME,
-    SETTINGS_FILE_NAME, SYNC_FILE_NAME, SYNC_MARKER_FILE_NAME,
+    SYNC_MARKER_FILE_NAME,
 };
 
 use super::snapshot;
 
-/// 把数据目录 `src` 镜像到 `dest`：递归复制非受管条目，并删除 `dest` 上多余的非受管条目。
-/// 受管文件（主库、同步数据、备份、本机设置、库快照及其副档）由各自逻辑单独处理，这里两侧都不碰。
+/// 把可同步工作区 `src` 镜像到 `dest`：递归复制非受管条目，并删除 `dest` 上多余的非受管条目。
+/// 受管文件（主库管道产物、云盘快照及其副档、同步标记）由各自逻辑单独处理，这里两侧都不碰。
 pub fn mirror(src: &Path, dest: &Path) -> io::Result<()> {
     fs::create_dir_all(dest)?;
     copy_recursive(src, dest, true)?;
     remove_extra(src, dest, true)
 }
 
-/// 根目录下由同步逻辑单独管理的条目名：主库及其副档、备份、临时快照、同步数据、同步标记、
-/// 本机设置、库快照及其副档。
+/// 可同步工作区 / 云盘根下由同步逻辑单独管理的条目名：主库及其副档、备份、临时快照、
+/// 同步标记、库快照及其副档。本机偏好（settings / sync.json / 窗口状态）已在应用数据根，不在此列。
 fn is_managed_entry(name: &str) -> bool {
     if name == DB_FILE_NAME
-        || name == SETTINGS_FILE_NAME
-        || name == SYNC_FILE_NAME
         || name == SYNC_MARKER_FILE_NAME
         || name == DB_BACKUP_FILE_NAME
         || name == DB_PARTIAL_FILE_NAME
         || name == DB_SNAPSHOT_TMP_FILE_NAME
         || name == format!("{DB_FILE_NAME}-wal")
         || name == format!("{DB_FILE_NAME}-shm")
-        || name == format!("{SYNC_FILE_NAME}.tmp")
     {
         return true;
     }
@@ -101,15 +98,18 @@ mod tests {
         assert!(is_managed_entry("app.db-shm"));
         assert!(is_managed_entry("app.db.bak"));
         assert!(is_managed_entry("app.db.partial"));
-        assert!(is_managed_entry("sync.json"));
-        assert!(is_managed_entry("sync.json.tmp"));
-        assert!(is_managed_entry("settings.json"));
         assert!(is_managed_entry("app-20261205-1930.db"));
         assert!(is_managed_entry("app-20261205-193045.db"));
         assert!(is_managed_entry("app-20261205-1930.db-wal"));
         assert!(is_managed_entry("app-20261205-1930.db-shm"));
         assert!(is_managed_entry("app.db.snapshot"));
         assert!(is_managed_entry(".app-sync"));
+
+        // 本机偏好不在可同步工作区内，无需再当受管项
+        assert!(!is_managed_entry("sync.json"));
+        assert!(!is_managed_entry("sync.json.tmp"));
+        assert!(!is_managed_entry("settings.json"));
+        assert!(!is_managed_entry(".window-state.json"));
 
         assert!(!is_managed_entry("a.txt"));
         assert!(!is_managed_entry("app(1).db"));
@@ -125,23 +125,22 @@ mod tests {
         fs::create_dir_all(src.join("sub")).unwrap();
         fs::write(src.join("sub").join("b.txt"), b"b").unwrap();
         fs::write(src.join("app.db"), b"src-db").unwrap();
-        fs::write(src.join("settings.json"), b"{}").unwrap();
         fs::write(src.join("app.db.bak"), b"bak").unwrap();
 
         fs::write(dest.join("old.txt"), b"old").unwrap();
         fs::write(dest.join("app.db"), b"dest-db").unwrap();
-        fs::write(dest.join("settings.json"), b"{\"theme\":\"dark\"}").unwrap();
+        fs::write(dest.join("app-20261205-1930.db"), b"snap").unwrap();
 
         mirror(&src, &dest).unwrap();
 
         assert_eq!(fs::read(dest.join("a.txt")).unwrap(), b"a");
         assert_eq!(fs::read(dest.join("sub").join("b.txt")).unwrap(), b"b");
         assert!(!dest.join("old.txt").exists());
-        // 受管文件不被镜像覆盖
+        // 受管文件不被镜像覆盖或删除
         assert_eq!(fs::read(dest.join("app.db")).unwrap(), b"dest-db");
         assert_eq!(
-            fs::read(dest.join("settings.json")).unwrap(),
-            b"{\"theme\":\"dark\"}"
+            fs::read(dest.join("app-20261205-1930.db")).unwrap(),
+            b"snap"
         );
         assert!(!dest.join("app.db.bak").exists());
 
