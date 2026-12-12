@@ -20,13 +20,17 @@ tauri-sqlite-skeleton：Tauri v2 桌面应用骨架，Rust 负责后端能力（
 - 拿不准或存在冲突时先询问再改，不擅自替用户决定；需要确认选择时保持选择模式。
 - 未明确要求不主动 commit / push；改动前先对齐相邻文件习惯，新功能先按本文件的目录与分层约定判断落点。
 - 项目处于骨架阶段，默认不做向后兼容：调整存储键、配置结构、DTO、IPC 命令时不写旧数据读取、迁移或回退逻辑，旧数据直接忽略并回落默认值；确需兼容时先询问。
+- 功能若不能在全部目标桌面平台（Windows / macOS / Linux）同等生效：须在设置或功能入口写清支持范围；并写入根目录 `docs/应用平台差异说明.md`（不另拆散落文件）。
+- **用户主动触发**的能力在不支持平台被调用时，须返回可读错误并由前端 `message` 提示，禁止静默失败。
+- **自动降级**的外观能力（如标题栏配色）可不弹错误，但仍须在相关设置处说明，并写入 `docs/应用平台差异说明.md`。
 
 ## 目录结构
 
 ```
+docs/                     非全平台能力说明（集中在 应用平台差异说明.md）
 src/                      前端源码
   features/               功能页：一个页面模块一个目录（overview / items），页面与 hooks、页面私有组件 colocation
-  components/             跨功能共享组件（theme、startup、Providers、布局外壳）
+  components/             跨功能共享组件（theme、startup、color-picker、Providers、布局外壳）
   lib/
     api/                  类型化 IPC 封装；bindings/ 为 ts-rs 生成，禁止手改
     query/                TanStack Query Client
@@ -39,11 +43,12 @@ src-tauri/src/            Rust 后端源码
   commands/               Tauri 命令，仅做参数接收与转发
   services/               领域服务：业务编排与校验；sync/ 为同步编排（push/pull/镜像/快照）
   db/                     连接管理、连接池、迁移、库文件只读检查、实体与仓储
-  dto/                    跨 IPC 边界 DTO，与 DB 实体解耦（item / sync / health / startup）
+  dto/                    跨 IPC 边界 DTO，与 DB 实体解耦（item / sync / health / startup / tools / hotkeys）
   app_info.rs             应用级常量（应用名），窗口标题、托盘与前端品牌区共用
-  settings.rs             settings.json 只读访问：启动时读取 startup 分组
-  system_tray.rs          系统托盘壳层：图标生命周期、关闭到托盘、启动显隐
-  title_bar.rs            标题栏壳层：按主题设置 Windows 11 标题栏底色与文字色（DWM），Windows 10 保持系统亮/暗色；配色来自 `design-tokens` 的 `titleBarColors`
+  settings.rs             settings.json 只读访问：启动时读取 startup / tools / hotkeys
+  system_tray.rs          系统托盘壳层：图标生命周期、关闭到托盘、启动显隐、取色菜单项
+  color_picker.rs         屏幕取色：全局快捷键、Windows 取样与剪贴板（仅 Windows 吸色）
+  title_bar.rs            标题栏壳层：仅 Windows 11 经 DWM 设底色/文字色；Win10 保持系统亮/暗；非 Windows no-op；配色来自 `design-tokens` 的 `titleBarColors`
   autostart.rs            开机自启壳层：按设置同步系统自启状态
   http/                   reqwest 客户端封装
   error/ state/           统一错误、托管状态
@@ -127,11 +132,11 @@ cargo test               # 同时生成 ts-rs 绑定到 src/lib/api/bindings、�
 
 ## 本机设置
 
-- 本机 UI 偏好存放在应用数据根目录的 `settings.json`（tauri-plugin-store），顶层分组与设置弹窗分组一一对应：`appearance`（`themeMode`）、`startup`（`autostart` / `closeToTray` / `startInTray`）；顶层键集中在 `src/lib/store/keys.ts`，分组内局部更新用 `patchSetting`。
-- `settings.json` 只由前端写入；Rust 仅在启动时经 `settings.rs` 只读 `startup` 分组，变更经 `apply_startup_prefs` 命令下发。文件名与 `startup` 键名以 Rust 为唯一来源，`cargo test` 生成 `src/constants/generated/settingsConstants.ts` 供前端引用。
-- 主题与启动偏好在 `Providers` 中经 `hydrateSettings` 统一读盘，重复触发只执行一次。
+- 本机 UI 偏好存放在应用数据根目录的 `settings.json`（tauri-plugin-store），顶层分组与设置弹窗分组一一对应：`appearance`（`themeMode`）、`startup`（`autostart` / `closeToTray` / `startInTray`）、`tools`（`colorPicker`）、`hotkeys`（`colorPicker`）；顶层键集中在 `src/lib/store/keys.ts`，分组内局部更新用 `patchSetting`。
+- `settings.json` 只由前端写入；Rust 启动时经 `settings.rs` 只读 `startup` / `tools` / `hotkeys`，变更经 `apply_startup_prefs` / `apply_color_picker_prefs` 下发。文件名与上述键名以 Rust 为唯一来源，`cargo test` 生成 `src/constants/generated/settingsConstants.ts` 供前端引用。
+- 主题、启动偏好与取色相关偏好在 `Providers` 中经 `hydrateSettings` 统一读盘，重复触发只执行一次。
 - 开机自启以 `startup.autostart` 为准，由 Rust（`autostart.rs`）在启动与设置变更时同步到系统，系统状态已一致时不写；debug 构建跳过，避免开发版被注册自启。
-- `startup` 默认值只在 Rust `StartupPrefsDto::default` 定义，`cargo test` 生成 `src/constants/generated/startupPrefsDefault.ts` 供前端引用；读不到或结构不合法时回落默认值。
+- `startup` / `tools` / `hotkeys` 默认值只在对应 Rust DTO 的 `Default` 定义，`cargo test` 生成 `startupPrefsDefault.ts` / `toolsPrefsDefault.ts` / `hotkeysPrefsDefault.ts`；读不到或结构不合法时回落默认值。
 - `sync.json` 由 Rust 写入且换库时要关池，与 `settings.json` 分文件，保持每个文件单一写入方。
 
 ## 数据同步
@@ -149,7 +154,7 @@ cargo test               # 同时生成 ts-rs 绑定到 src/lib/api/bindings、�
 ## 共享类型
 
 - Rust DTO 用 `ts-rs` 生成 TS 类型，`cargo test` 时写入 `src/lib/api/bindings/`；枚举也必须在 `#[ts(export_to = ...)]` 指向同一目录，禁止再生成 `src-tauri/bindings/`。
-- `bindings/` 只放 ts-rs 生成的类型；Rust 侧常量与默认值经测试（`codegen::write_generated_constants`）生成到 `src/constants/generated/`（`settingsConstants`、`startupPrefsDefault`、`syncConstants`、`appConstants`），同样禁止手改。
+- `bindings/` 只放 ts-rs 生成的类型；Rust 侧常量与默认值经测试（`codegen::write_generated_constants`）生成到 `src/constants/generated/`（`settingsConstants`、`startupPrefsDefault`、`toolsPrefsDefault`、`hotkeysPrefsDefault`、`syncConstants`、`appConstants`），同样禁止手改。
 - 后端错误统一序列化为 `{ code, message }`，`code` 为 `ErrorCode` 枚举（生成 `ErrorCode.ts`）；前端 `call` 抛出 `IpcError`，界面可按 `error.code` 分支处理。
 - 两个生成目录都已被 Prettier/Oxlint 忽略；CI 会校验两处无漂移，改 DTO 或被导出的 Rust 常量后必须重新生成并提交。
 - 窗口标题、托盘提示与前端品牌区的应用名只在 `app_info.rs` 定义；窗口标题在 `setup` 中设置，`tauri.conf.json` 不写 `title`。

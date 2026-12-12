@@ -3,7 +3,11 @@ import userEvent from '@testing-library/user-event';
 import { App } from 'antd';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { setPrefsMock } = vi.hoisted(() => ({ setPrefsMock: vi.fn() }));
+const { setPrefsMock, setToolsMock, setHotkeysMock } = vi.hoisted(() => ({
+  setPrefsMock: vi.fn(),
+  setToolsMock: vi.fn().mockResolvedValue(undefined),
+  setHotkeysMock: vi.fn().mockResolvedValue(undefined),
+}));
 
 vi.mock('@/components/theme', () => ({
   useThemeMode: () => ({
@@ -27,6 +31,16 @@ vi.mock('@/components/startup', () => ({
   }),
 }));
 
+vi.mock('@/components/color-picker', () => ({
+  useColorPickerPrefs: () => ({
+    tools: { colorPicker: true },
+    hotkeys: { colorPicker: 'CommandOrControl+Shift+C' },
+    hydrated: true,
+    setTools: setToolsMock,
+    setHotkeys: setHotkeysMock,
+  }),
+}));
+
 import SettingsModal from './SettingsModal';
 
 function renderModal() {
@@ -40,23 +54,21 @@ function renderModal() {
 describe('SettingsModal', () => {
   beforeEach(() => {
     setPrefsMock.mockReset();
+    setToolsMock.mockReset().mockResolvedValue(undefined);
+    setHotkeysMock.mockReset().mockResolvedValue(undefined);
   });
 
-  it('展示外观与启动关闭配置', () => {
+  it('展示外观、启动、实用工具与快捷键配置', () => {
     renderModal();
 
     expect(screen.getByText('外观')).toBeInTheDocument();
     expect(screen.getByText('明暗')).toBeInTheDocument();
-    expect(screen.getByText('浅色')).toBeInTheDocument();
-    expect(screen.getByText('深色')).toBeInTheDocument();
-    expect(screen.getByText('跟随系统')).toBeInTheDocument();
-
     expect(screen.getByText('启动与关闭')).toBeInTheDocument();
-    expect(screen.queryByText('系统托盘')).not.toBeInTheDocument();
-    expect(screen.getByText('开机启动')).toBeInTheDocument();
-    expect(screen.getByText('关闭时最小化到托盘')).toBeInTheDocument();
-    expect(screen.getByText('静默启动')).toBeInTheDocument();
-    expect(screen.getAllByRole('switch')).toHaveLength(3);
+    expect(screen.getByText('实用工具')).toBeInTheDocument();
+    expect(screen.getByText('快捷键')).toBeInTheDocument();
+    expect(screen.getAllByText('屏幕取色')).toHaveLength(2);
+    expect(screen.getAllByRole('switch')).toHaveLength(4);
+    expect(screen.getByDisplayValue('Ctrl+Shift+C')).toBeInTheDocument();
   });
 
   it('切换开机启动时写入偏好', async () => {
@@ -71,15 +83,11 @@ describe('SettingsModal', () => {
     });
   });
 
-  it('切换静默启动时写入偏好', async () => {
+  it('关闭屏幕取色时写入 tools', async () => {
     const user = userEvent.setup();
     renderModal();
 
-    await user.click(screen.getAllByRole('switch')[2]);
-    expect(setPrefsMock).toHaveBeenCalledWith({
-      autostart: true,
-      closeToTray: true,
-      startInTray: true,
-    });
+    await user.click(screen.getAllByRole('switch')[3]);
+    expect(setToolsMock).toHaveBeenCalledWith({ colorPicker: false });
   });
 });

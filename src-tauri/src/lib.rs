@@ -2,6 +2,7 @@ pub mod app_info;
 pub mod autostart;
 #[cfg(test)]
 mod codegen;
+pub mod color_picker;
 pub mod commands;
 pub mod db;
 pub mod dto;
@@ -13,6 +14,7 @@ pub mod state;
 pub mod system_tray;
 pub mod title_bar;
 
+use commands::color_picker::{apply_color_picker_prefs, start_color_pick};
 use commands::health::db_status;
 use commands::items::{create_item, delete_item, list_items};
 use commands::startup::apply_startup_prefs;
@@ -44,9 +46,13 @@ pub fn run() {
         None,
     ));
 
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_global_shortcut::Builder::new().build());
+
     builder
         .plugin(tauri_plugin_store::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_clipboard_manager::init())
         .on_window_event(|window, event| {
             system_tray::handle_window_event(window, event);
         })
@@ -63,12 +69,19 @@ pub fn run() {
             let base_dir = app.path().app_data_dir()?;
             let resolved = resolve_paths(&base_dir)?;
 
+            app.manage(color_picker::ColorPickerState::new());
+
             let startup_prefs = settings::load_startup_prefs(&resolved.data_dir);
             autostart::apply(app.handle(), startup_prefs.autostart);
             if let Err(err) = system_tray::init(app.handle(), startup_prefs) {
                 tracing::warn!("系统托盘初始化失败: {err}");
                 // 托盘失败时仍要保证主窗口可见，避免 invisible 启动后无入口
                 system_tray::show_main_window(app.handle());
+            }
+
+            let color_picker_prefs = settings::load_color_picker_apply(&resolved.data_dir);
+            if let Err(err) = color_picker::apply_prefs(app.handle(), color_picker_prefs) {
+                tracing::warn!("屏幕取色偏好应用失败: {err}");
             }
 
             let db = DbManager::new(resolved.target.clone());
@@ -102,6 +115,8 @@ pub fn run() {
             sync_pull,
             sync_preview,
             apply_startup_prefs,
+            apply_color_picker_prefs,
+            start_color_pick,
             set_title_bar_color
         ])
         .build(tauri::generate_context!())

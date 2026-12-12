@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
+import { ColorPickerErrorListener } from '@/components/color-picker';
 import { hydrateSettings } from '@/components/hydrate-settings';
 import { ThemeProvider, ThemedConfigProvider } from '@/components/theme';
 import { createQueryClient } from '@/lib/query/query-client';
@@ -15,6 +16,7 @@ export default function Providers({ children }: { children: React.ReactNode }) {
   return (
     <ThemeProvider>
       <ThemedConfigProvider>
+        <ColorPickerErrorListener />
         <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
       </ThemedConfigProvider>
     </ThemeProvider>

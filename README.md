@@ -25,11 +25,12 @@ pnpm dev:web          # 只跑前端，用假数据调试布局时更方便
 ## 目录结构
 
 ```
+docs/                     非全平台能力说明（应用平台差异说明.md）
 src/
   features/               功能页：一个页面模块一个目录
     overview/             工作台页 + 私有卡片（含数据同步卡片及其 hooks）
     items/                示例页：页面 + hooks 就近放置（换成自己的业务目录）
-  components/             跨功能共享组件（Providers、theme、layout 外壳）
+  components/             跨功能共享组件（Providers、theme、color-picker、layout 外壳）
   lib/
     api/                  类型化 IPC 封装；bindings/ 由 ts-rs 生成，禁止手改
     query/                TanStack Query Client
@@ -43,8 +44,9 @@ src-tauri/src/            Rust 后端源码
   commands/               Tauri 命令，仅做参数接收与转发
   services/               领域服务，业务编排与校验；services/sync/ 为同步编排
   app_info.rs             应用级常量（应用名）
+  color_picker.rs         屏幕取色（仅 Windows 吸色）
   db/                     连接管理、连接池、实体模型与仓储
-  dto/                    跨 IPC 边界的 DTO（item / sync / health），与 DB 实体解耦
+  dto/                    跨 IPC 边界的 DTO，与 DB 实体解耦
   http/                   reqwest 客户端封装
   error/ state/           统一错误、托管状态
   migrations/             SQL 迁移，按序号追加
@@ -117,7 +119,7 @@ cargo test               # 同时生成 ts-rs 绑定到 src/lib/api/bindings、�
 
 - push/pull 由后端互斥串行化，同步进行中关窗或退出会等同步完成后再退出；应用启用单实例，避免两个进程同时操作同一份库与云盘目录；日志写入应用日志目录，release 下也可排障。
 
-更多约定见 [AGENTS.md](./AGENTS.md)。
+更多约定见 [AGENTS.md](./AGENTS.md)。平台受限能力（如屏幕取色、标题栏配色）见 [docs/应用平台差异说明.md](./docs/应用平台差异说明.md)。
 
 ## 可直接删除的示例
 

@@ -1,5 +1,6 @@
 //! 系统标题栏壳层：按前端主题设置 Windows 11 标题栏底色与文字色。
 //! Windows 10 不支持该 DWM 属性，调用失败时保持系统亮/暗色，不视为错误。
+//! 非 Windows 为 no-op。详见 docs/应用平台差异说明.md。
 
 use tauri::{AppHandle, Manager};
 

@@ -1,3 +1,4 @@
+pub mod color_picker;
 pub mod health;
 pub mod items;
 pub mod startup;

@@ -8,3 +8,9 @@
 .card :global(.ant-listy-item:last-child) {
   border-bottom: none;
 }
+
+.helpIcon {
+  color: var(--app-color-text-tertiary);
+  cursor: help;
+  font-size: 12px;
+}

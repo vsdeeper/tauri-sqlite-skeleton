@@ -1,4 +1,5 @@
-import { Flex, Listy, Typography } from 'antd';
+import { QuestionCircleOutlined } from '@ant-design/icons';
+import { Flex, Listy, Tooltip, Typography } from 'antd';
 import type { SettingsRow } from '../../types';
 import styles from './SettingsSection.module.css';
 
@@ -18,7 +19,14 @@ export default function SettingsSection({ title, rows }: SettingsSectionProps) {
         rowHoverable={false}
         itemRender={(row) => (
           <Flex align="center" justify="space-between" gap={12}>
-            <Typography.Text>{row.label}</Typography.Text>
+            <Flex align="center" gap={6}>
+              <Typography.Text>{row.label}</Typography.Text>
+              {row.tooltip ? (
+                <Tooltip title={row.tooltip}>
+                  <QuestionCircleOutlined className={styles.helpIcon} />
+                </Tooltip>
+              ) : null}
+            </Flex>
             {row.control}
           </Flex>
         )}

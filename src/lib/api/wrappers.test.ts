@@ -9,6 +9,7 @@ vi.mock('@tauri-apps/api/core', () => ({
 import { dbStatus } from './health';
 import { createItem, deleteItem, listItems } from './items';
 import { getSyncData, getSyncPreview, pullSync, pushSync, setSyncConfig } from './sync';
+import { applyColorPickerPrefs, startColorPick } from './color-picker';
 import { applyStartupPrefs } from './startup';
 import { setTitleBarColor } from './window';
 
@@ -60,6 +61,16 @@ describe('类型化 api 封装', () => {
     const prefs = { autostart: false, closeToTray: false, startInTray: true };
     await applyStartupPrefs(prefs);
     expect(invokeMock).toHaveBeenLastCalledWith('apply_startup_prefs', { prefs });
+  });
+
+  it('color-picker 调用对应命令与参数', async () => {
+    invokeMock.mockResolvedValue(undefined);
+    const prefs = { enabled: true, hotkey: 'CommandOrControl+Shift+C' };
+    await applyColorPickerPrefs(prefs);
+    expect(invokeMock).toHaveBeenLastCalledWith('apply_color_picker_prefs', { prefs });
+
+    await startColorPick();
+    expect(invokeMock).toHaveBeenLastCalledWith('start_color_pick', undefined);
   });
 
   it('window 下发标题栏配色，失败时静默', async () => {

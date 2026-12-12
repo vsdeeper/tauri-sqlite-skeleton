@@ -15,6 +15,8 @@ export const Command = {
   SyncPull: 'sync_pull',
   SyncPreview: 'sync_preview',
   ApplyStartupPrefs: 'apply_startup_prefs',
+  ApplyColorPickerPrefs: 'apply_color_picker_prefs',
+  StartColorPick: 'start_color_pick',
   SetTitleBarColor: 'set_title_bar_color',
 } as const;
 
