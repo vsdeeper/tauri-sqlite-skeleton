@@ -1,6 +1,7 @@
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use crate::db::inspect;
 use crate::db::manager::{supported_schema_version, DbManager};
@@ -31,6 +32,17 @@ pub async fn pull(manager: &DbManager, paths: &ResolvedPaths) -> AppResult<SyncD
     if !manager.is_connected().await {
         if let Err(err) = manager.connect().await {
             tracing::warn!("同步后数据库重连失败: {err}");
+        }
+    }
+    // 重连可能改写文件头并推动 mtime；再按云盘快照写回，供同步预览比较新旧
+    if let Ok((ref snapshot_name, _)) = result {
+        let paths = paths.clone();
+        let snapshot_name = snapshot_name.clone();
+        if let Err(err) =
+            blocking(move || restore_local_db_mtime(&paths, &snapshot_name).map_err(io_to_sync))
+                .await
+        {
+            tracing::warn!("恢复本地库修改时间失败: {err}");
         }
     }
     match result {
@@ -75,7 +87,8 @@ fn upload(data_dir: &Path, remote_dir: &Path, local_snapshot: &Path) -> AppResul
 
     let name = snapshot::allocate_name(|candidate| remote_dir.join(candidate).exists())?;
     let target = remote_dir.join(&name);
-    if let Err(err) = fs::copy(local_snapshot, &target) {
+    // Linux 的 fs::copy 不保留 mtime，显式对齐以便预览比较
+    if let Err(err) = copy_preserving_mtime(local_snapshot, &target) {
         let _ = fs::remove_file(&target);
         return Err(AppError::Sync(format!("上传快照失败: {err}")));
     }
@@ -123,6 +136,7 @@ async fn replace_from_remote(
     let data_dir = paths.data_dir.clone();
     let local_db = local_db.to_path_buf();
     let partial = partial.to_path_buf();
+    let snapshot_name = remote_name.clone();
     blocking(move || {
         mirror::mirror(&remote_dir, &data_dir)
             .map_err(|err| pull_error(format!("镜像云盘数据失败: {err}"), &backup))?;
@@ -130,7 +144,13 @@ async fn replace_from_remote(
         remove_wal_files(&local_db)
             .map_err(|err| pull_error(format!("清理本地 WAL 副档失败: {err}"), &backup))?;
         fs::rename(&partial, &local_db)
-            .map_err(|err| pull_error(format!("替换本地库失败: {err}"), &backup))
+            .map_err(|err| pull_error(format!("替换本地库失败: {err}"), &backup))?;
+        // 换库后先沿用快照 mtime；重连后再恢复一次（见 pull）
+        let mtime = fs::metadata(remote_dir.join(&snapshot_name))
+            .and_then(|meta| meta.modified())
+            .map_err(|err| pull_error(format!("读取快照修改时间失败: {err}"), &backup))?;
+        set_mtime(&local_db, mtime)
+            .map_err(|err| pull_error(format!("写入本地库修改时间失败: {err}"), &backup))
     })
     .await?;
 
@@ -142,9 +162,49 @@ fn download_latest(paths: &ResolvedPaths, partial: &Path) -> AppResult<(PathBuf,
     let remote_dir = remote_dir_of(paths)?;
     let name = snapshot::pick_latest(&read_dir_names(&remote_dir))
         .ok_or_else(|| AppError::Sync("云盘上没有任何快照".to_string()))?;
-    fs::copy(remote_dir.join(&name), partial)
+    copy_preserving_mtime(&remote_dir.join(&name), partial)
         .map_err(|err| AppError::Sync(format!("复制云盘快照失败: {err}")))?;
     Ok((remote_dir, name))
+}
+
+/// 重连后把本地库 mtime 再对齐到云盘快照（同步预览靠它比较新旧）
+fn restore_local_db_mtime(paths: &ResolvedPaths, snapshot_name: &str) -> io::Result<()> {
+    let local_db = paths
+        .target
+        .file_path()
+        .ok_or_else(|| io::Error::other("内存库不支持同步"))?;
+    let remote_dir = match remote_dir_of(paths) {
+        Ok(dir) => dir,
+        Err(err) => return Err(io::Error::other(err.to_string())),
+    };
+    let mtime = fs::metadata(remote_dir.join(snapshot_name))?.modified()?;
+    set_mtime(local_db, mtime)
+}
+
+/// 复制文件并保留源文件修改时间。Linux 上 `fs::copy` 只复制内容与权限。
+fn copy_preserving_mtime(from: &Path, to: &Path) -> io::Result<u64> {
+    let modified = fs::metadata(from)?.modified()?;
+    let bytes = fs::copy(from, to)?;
+    set_mtime(to, modified)?;
+    Ok(bytes)
+}
+
+/// 设置文件修改时间；Windows 用 `FILE_WRITE_ATTRIBUTES`，避免与已打开的 SQLite 抢独占锁
+fn set_mtime(path: &Path, modified: SystemTime) -> io::Result<()> {
+    #[cfg(windows)]
+    {
+        use std::fs::OpenOptions;
+        use std::os::windows::fs::OpenOptionsExt;
+        const FILE_WRITE_ATTRIBUTES: u32 = 0x0100;
+        OpenOptions::new()
+            .access_mode(FILE_WRITE_ATTRIBUTES)
+            .open(path)?
+            .set_modified(modified)
+    }
+    #[cfg(not(windows))]
+    {
+        fs::File::open(path)?.set_modified(modified)
+    }
 }
 
 /// 校验下载的快照：能打开、结构完好、schema 不高于本应用支持的版本；返回快照的 schema 版本
